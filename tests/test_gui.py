@@ -53,16 +53,16 @@ class GuiTests(unittest.TestCase):
         self.app.load_project(fresh)
         current = self.app.collect()['settings']
         self.assertEqual((current['training']['network_dim'], current['training']['network_alpha']), (16, 16))
-        self.assertEqual(current['training']['max_train_steps'], 4000)
-        self.assertEqual((current['training']['optimizer_type'], current['training']['learning_rate']), ('AdamW', 0.0001))
+        self.assertEqual(current['training']['max_train_steps'], 10000)
+        self.assertEqual((current['training']['optimizer_type'], current['training']['learning_rate']), ('AdamW8bit', 0.0001))
         self.assertEqual((current['training']['weight_decay'], current['training']['kohaku_ema']), ('0.00005', 0.0))
-        self.assertEqual((current['dataset']['resolution'], current['dataset']['caption_dropout_rate']), (1024, 0.0))
+        self.assertEqual((current['dataset']['resolution'], current['dataset']['caption_dropout_rate']), (768, 0.0))
         self.assertEqual(current['flow']['exclude_patterns'], '')
         self.assertEqual(current['training']['kohaku_train_target'], 'attn-mlp')
-        self.assertEqual(current['training']['save_every_n_steps'], 100)
+        self.assertEqual(current['training']['save_every_n_steps'], 250)
         self.assertEqual(current['training']['lr_warmup_steps'], 0)
         self.assertTrue(current['training']['keep_latest_state_only'])
-        self.assertEqual((current['flow']['timestep_sampling'], current['flow']['discrete_flow_shift']), ('sigma', 1.0))
+        self.assertEqual((current['flow']['timestep_sampling'], current['flow']['discrete_flow_shift']), ('shift', 3.0))
         fresh['settings']['training'].update(network_dim=32, network_alpha=32, max_train_steps=2000, kohaku_train_target='ffn-down')
         fresh['settings']['flow'].update(timestep_sampling='shift', discrete_flow_shift=3.0)
         self.app.store.save(fresh)
@@ -572,6 +572,7 @@ class GuiTests(unittest.TestCase):
     def kohaku_resume_fixture(self, step=2000):
         source = self.app.collect()
         source['settings'] = defaults('kohaku')
+        source['settings']['training']['max_train_steps'] = 4000
         run = self.app.store.directory(self.app.project) / 'runs' / 'kohaku-fixture'
         state = run / 'kohaku/checkpoints' / f'step_{step:08d}'
         state.mkdir(parents=True)

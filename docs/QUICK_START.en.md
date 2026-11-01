@@ -1,4 +1,4 @@
-# MOSS LoRA Trainer with Kohaku v0.2.5
+# MOSS LoRA Trainer with Kohaku v0.2.6
 
 The app reopens the last selected project on startup. If it no longer exists, a new project is created with default settings.
 
@@ -18,7 +18,7 @@ To update, close the app and copy the new application files into its folder. Kee
 
 Choose the engine in **Add / Copy** when creating a fresh project. Kohaku is preselected; copies retain their source settings.
 
-- **Kohaku:** LoRA, attn-mlp, rank/alpha 16/16, AdamW, LR 0.0001, weight decay 0.00005, cosine with no warmup and a 10% LR floor, **4000-step limit, saving every 100 steps, retaining only the latest resume checkpoint**. Resolution 1024, batch 1, caption dropout 0, EMA disabled, sigma sampling, flow shift 1.0, logit mean -1.09 and std 0.95, no excluded modules. **For faster training, lower the training resolution to 512 or 768.**
+- **Kohaku:** LoRA, attn-mlp, rank/alpha 16/16, AdamW8bit, LR 0.0001, weight decay 0.00005, cosine with no warmup and a 10% LR floor, **10000-step limit, saving every 250 steps, retaining only the latest resume checkpoint**. Resolution **768 (recommended for 12 GB VRAM)**, batch 1, caption dropout 0, EMA disabled, shift sampling with flow shift 3.0 and sigmoid scale 1.0, no excluded modules. Base precision **fp8_compute requires sm89+** (e.g. RTX 40 / 50 series); select **auto** on unsupported GPUs. FP8_DGRAD remains internally fixed at 16bit.
 - **sd-scripts:** follows the bundled official MOSS guide example: rank/alpha 16/1, AdamW8bit, LR 0.0001, constant LR, 10 epochs, saving each epoch, resolution 1024, truncated_logit_normal sampling with mean -1.09, std 0.95 and shift 1.0. No default training exclusion or EMA. These are starting values, not a universal optimum.
 - **Target filtering:** both engines accept one full-match regular expression per line. Includes override exclusions within the selected target. For example, `layers[.]22[.].*` excludes block 22. This is separate from unconditional skip layers used for sample generation.
 - **Memory:** adjust quantization, swapping and batch fields directly. Capacity presets and the Character LoKr button have been removed. The settings guide remains available. Training samples and compilation start OFF.
@@ -50,7 +50,7 @@ Run folders are under `data/projects/<ID>/runs/<run>/`. Final and periodic LoRAs
 
 Open **Resume / extend from state**, select a completed checkpoint and restore its original settings. Engines cannot share states. Interrupted runs should normally keep the same total limit and training settings. Force stop loses unsaved progress.
 
-sd-scripts can extend a completed run by increasing the total limit. For example, a checkpoint at step 1500 with a new limit of 3000 runs 1500 additional steps. The scheduler LR is recalculated at the saved step on the new curve while optimizer moments and counters are retained. Kohaku permits total-limit changes only for constant; other schedulers must keep the original total.
+sd-scripts can extend a completed run by increasing the total limit. For example, a checkpoint at step 1500 with a new limit of 3000 runs 1500 additional steps. The scheduler LR is recalculated at the saved step on the new curve while optimizer moments and counters are retained. Kohaku supports Constant extension and extending an unfinished Cosine curve from its saved LR. Completed Cosine runs require an intermediate checkpoint; other schedules keep the original total.
 
 Changing training conditions requires a new run. sd-scripts can use initial LoRA weights for further training; Kohaku's GUI integration currently supports checkpoint resume rather than initial LoRA weights. It also rejects epoch limits, custom per-module rank/LR, text embedder training, random augmentation and inline sample options. The target selector described above is supported.
 
@@ -88,3 +88,11 @@ Kohaku EMA defaults to disabled (0). When enabled (e.g. 0.99), it writes separat
 Use the resume dialog to select a completed checkpoint. Keeping the end step unchanged resumes the existing curve. The dialog shows saved, original end, new end and remaining steps, with the calculated resume and final learning rates.
 
 Kohaku Constant continues at the same LR when extended. Kohaku Cosine extends from the saved LR to the original LR floor at the new end step, without restarting warmup; an interrupted warmup finishes first. Completed Cosine runs cannot be extended this way: select an intermediate checkpoint. Other schedules keep their original end step. Keep the source run folder and config.json. The effective curve is saved in the new run so repeated resumes retain it. Weights, optimizer moments, RNG, loader position and cumulative steps are restored. Inconsistent saved LR/counters stop extensions before training updates. sd-scripts retains its previous behavior of recalculating LR on the new total curve.
+
+## Kohaku speed controls in v0.2.6
+
+In **04 VRAM / Speed**, Kernel tuning defaults to `table` and Retune steps to `3` for new Kohaku projects. Log interval and Metrics interval default to `1`; use larger positive values for less frequent output. Old projects missing these fields keep the previous `off` / `0` / `1` / `1` behavior.
+
+The `speed` memory profile is now selectable. It disables activation checkpointing and uses more VRAM; the default remains `ckpt-resident`. Compilation remains OFF because the installed Windows setup has a recorded checkpoint-recomputation error. Kernel tuning can benchmark kernel-versus-compile candidates independently of block compilation.
+
+Updating preserves saved precision and training settings. Only new Kohaku projects default to FP8. Compare steady training speed after tuning, plus generated quality at matched checkpoints. Long-run GPU quality and speed with the complete v0.2.6 defaults have not been validated.

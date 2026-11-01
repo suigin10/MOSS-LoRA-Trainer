@@ -542,7 +542,7 @@ class App(tk.Tk):
                 resumebar.grid(row=1, column=0, columnspan=3, sticky='ew', pady=(0, 12))
                 ttk.Button(resumebar, text=tr('stateから再開・追加学習…'), command=self.resume_dialog).pack(side='left')
                 ttk.Button(resumebar, text=tr('再開指定を解除'), command=self.clear_resume).pack(side='left', padx=8)
-                ttk.Label(resumebar, text=tr('stateもLoRAと同じ保存間隔（Kohaku新規初期値100 steps）'), style='Hint.TLabel').pack(side='left', padx=8)
+                ttk.Label(resumebar, text=tr('stateもLoRAと同じ保存間隔（Kohaku基準値250 steps）'), style='Hint.TLabel').pack(side='left', padx=8)
                 row = 2
             elif group == 'memory':
                 presets = ttk.Frame(page.body)
@@ -559,6 +559,7 @@ class App(tk.Tk):
         for key in ('attn_mode', 'split_attn'):
             self.variables[('memory', key)].trace_add('write', lambda *args: self.sync_attention())
         self.variables[('memory', 'backend')].trace_add('write', lambda *args: self.sync_kohaku_target())
+        self.variables[('memory', 'kohaku_tune')].trace_add('write', lambda *args: self.sync_kohaku_target())
         self.variables[('training', 'network_algo')].trace_add('write', lambda *args: self.sync_network_algo())
         self.variables[('training', 'lr_scheduler')].trace_add('write', lambda *args: self.sync_scheduler())
         self.build_monitor()
@@ -777,6 +778,13 @@ class App(tk.Tk):
             state='normal' if self.variables[('training', 'lr_scheduler')].get() == 'cosine_with_restarts' else 'disabled')
 
     def sync_kohaku_target(self):
+        kohaku = self.variables[('memory', 'backend')].get() == 'kohaku'
+        for key in ('kohaku_tune',):
+            self.field_widgets[('memory', key)].configure(state='readonly' if kohaku else 'disabled')
+        for key in ('kohaku_log_every', 'kohaku_metrics_every'):
+            self.field_widgets[('memory', key)].configure(state='normal' if kohaku else 'disabled')
+        self.field_widgets[('memory', 'kohaku_retune_steps')].configure(
+            state='normal' if kohaku and self.variables[('memory', 'kohaku_tune')].get() == 'table' else 'disabled')
         self.field_widgets[('training', 'kohaku_ema')].configure(
             state='normal' if self.variables[('memory', 'backend')].get() == 'kohaku' else 'disabled')
         self.field_widgets[('training', 'kohaku_train_target')].configure(

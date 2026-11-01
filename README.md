@@ -3,7 +3,7 @@
 **MOSS-ImageのLoRAを作成する、Windows向け学習GUI。**
 Kohaku / sd-scriptsの導入から、データセット設定・学習・追加学習・LoRA出力まで操作できます。
 
-[最新版 v0.2.5 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
+[最新版 v0.2.6 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
 
 <img src="docs/images/amber-ui.png" alt="琥珀色UIの学習設定画面" width="800">
 
@@ -28,13 +28,16 @@ GUIはPython標準のtkinterで動作します。学習用パッケージとTrit
 - **学習方式：** LoRA / LoKr / LoHaを選択可能。cosine・再スタート付きcosine・polynomialなどのSchedulerに対応します。
 - **LoRA出力：** KohakuはComfyUI形式・LyCORIS形式で保存。GUIの表示言語は日本語／英語を切り替えられます。
 
-## v0.2.5の更新内容（2026-10-28）
+## v0.2.6の更新内容（2026-11-01）
 
-[配布ZIPとSHA-256](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/tag/v0.2.5)から取得できます。更新時はアプリを閉じ、`data/`と`backend/`を保持してアプリ本体を置き換えてください。
+[配布ZIPとSHA-256](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/tag/v0.2.6)を公開しています。更新時はアプリを閉じ、`data/`・`backend/`・モデル・データセットを保持してアプリ本体を置き換えてください。
 
-- 再現性の良かったKohakuの実機設定を新規初期値へ反映。LoRA・Rank / Alpha 16 / 16・AdamW・学習率0.0001・Weight decay 0.00005・cosine・warmup 0・1024px・4000STEP・100STEP保存・Caption dropout 0・EMAなし・ブロック除外なし。stateは最新の1つだけ保持します。
-- **速度重視なら学習解像度を512または768へ下げてください。**
-- RTX 4070 12GBで、この設定の4000STEP学習が正常終了したことを確認しました。sd-scriptsの初期値と既存プロジェクトの保存値は維持します。
+- 新規Kohakuのベース計算を **fp8_compute** に変更。sm89以降（RTX 40 / 50シリーズなど）向けです。非対応GPUでは「04 VRAM」のベース計算を`auto`に変更してください。`FP8_DGRAD`は内部で`16bit`に固定します。
+- 新規Kohakuの基準値は **768px・LoRA 16/16・AdamW8bit・LR 1e-4・cosine・warmup 0・下限10%・shift 3・10000STEP・250STEP保存**。12GB VRAMでは768推奨です。
+- 「04 VRAM」にカーネル調整・再調整STEP数・ログ／メトリクス間隔を追加。新規初期値は **table・3・1・1**。メモリ構成に`speed`を追加し、既定は`ckpt-resident`、torch.compileはOFFを維持します。
+- 既存プロジェクト・再開state・sd-scriptsの設定は保持します。更新によって既存プロジェクトがFP8へ自動変更されることはありません。
+
+速度と生成品質はGPU・画像・キャプションによって変わります。v0.2.6の基準値による長時間GPU学習・生成品質比較は未検証です。詳細は[速度設定ガイド](docs/KOHAKU_SPEED_SETTINGS.md)を参照してください。
 
 ## キャラクターLoKrの実機確認・生成物の配布
 

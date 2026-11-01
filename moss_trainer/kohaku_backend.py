@@ -188,11 +188,13 @@ def knobs(project, run_dir):
         'BASE_PRECISION': m['kohaku_base_precision'], 'FP8_DGRAD': '16bit',
         'TEXT_ENCODE': {'memory': 'ring', 'batch': 1, 'max_tokens': 8192, 'dtype': 'bf16'},
         'VAE_ENCODE': {'memory': 'offload', 'batch': 1, 'compile': 'off'}, 'VAE_DTYPE': 'bf16',
-        # Stable Windows baseline: use kernels/tables without benchmark retuning.
-        'TUNE': 'off', 'RETUNE_STEPS': 0,
+        # Preserve the stable Windows baseline unless tuning is explicitly enabled.
+        'TUNE': m.get('kohaku_tune', 'off'),
+        'RETUNE_STEPS': m.get('kohaku_retune_steps', 0) if m.get('kohaku_tune', 'off') == 'table' else 0,
         'COMPILE': 'block' if m['compile'] else 'off', 'STEPS': t['max_train_steps'],
         'GRAD_ACC': t['gradient_accumulation_steps'], 'OUTPUT_DIR': run_dir.as_posix(), 'RUN_NAME': 'kohaku',
-        'LOG_EVERY': 1, 'METRICS_EVERY': 1, 'PROGRESS': True,
+        'LOG_EVERY': m.get('kohaku_log_every', 1),
+        'METRICS_EVERY': m.get('kohaku_metrics_every', 1), 'PROGRESS': True,
         'SAMPLE_EVERY': sample['sample_every_n_steps'] if sample['enabled'] else 0,
         'SAMPLE_PROMPTS': [p.strip() for p in sample['prompts'].splitlines() if p.strip() and not p.strip().startswith('#')] if sample['enabled'] else [],
         'SAMPLE_NEGATIVE': sample['negative_prompt'], 'SAMPLE_STEPS': sample['infer_steps'],

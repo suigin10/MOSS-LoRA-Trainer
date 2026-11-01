@@ -29,7 +29,7 @@ FIELDS = {
         'moss_max_token_length': ('キャプションの最大トークン数', 4096, None, 'テキストのみの上限。初期値4096。短くすると長い説明が切れます。画像との合計上限は04 VRAMのKohaku設定'),
     },
     'dataset': {
-        'resolution': ('学習解像度', 1024, None, '正方形の基準解像度。16の倍数。速度重視なら512または768へ下げてください'),
+        'resolution': ('学習解像度', 1024, None, '正方形の基準解像度。16の倍数。12GB VRAMでは768推奨。既存設定は維持し、必要に応じて変更できます'),
         'batch_size': ('バッチサイズ', 1, None, 'VRAM 12GB のビデオカード向け開始値は 1'),
         'enable_bucket': ('アスペクト比 bucket', True, None, '縦横比ごとに学習解像度を調整'),
         'bucket_reso_steps': ('Bucket 刻み', 64, None, '16 の倍数'),
@@ -51,7 +51,7 @@ FIELDS = {
         'network_alpha': ('Alpha', 16.0, None, 'Kohakuの初期値16。Rank・Alphaはstate再開時に変更できません'),
         'kohaku_train_target': ('Kohaku: 学習対象', 'attn-mlp', ['ffn-down', 'attn-mlp', 'attn'], 'ffn-down: FFN_downのみ / attn-mlp: Attention＋FFN / attn: Attentionのみ。対象を変更するときは新規学習してください'),
         'learning_rate': ('学習率', 0.0001, None, '固定の最適値ではありません。データセットに応じて調整'),
-        'optimizer_type': ('Optimizer', 'AdamW', ['AdamW', 'AdamW8bit', 'CAME', 'Adafactor'], 'Kohakuの初期値はAdamW。CAMEは「かんたん導入」で必要パッケージを追加。Adafactorはsd-scripts専用'),
+        'optimizer_type': ('Optimizer', 'AdamW', ['AdamW', 'AdamW8bit', 'CAME', 'Adafactor'], 'Kohakuの基準値はAdamW8bit。CAMEは追加パッケージが必要。Adafactorはsd-scripts専用'),
         'weight_decay': ('Weight decay', '0.00005', None, '空欄は各Optimizerの既定値。'),
         'kohaku_ema': ('Kohaku: EMA decay', 0.0, None, '0で無効。0より大きく1未満で有効（例: 0.99）。sd-scriptsでは適用されません'),
         'lr_scheduler': ('LR scheduler', 'cosine', ['constant', 'constant_with_warmup', 'cosine', 'cosine_with_restarts', 'linear', 'polynomial'], '初期値cosine。cosine_with_restartsは周期ごとに学習率を上げ直します。state再開では元の設定を維持'),
@@ -60,11 +60,11 @@ FIELDS = {
         'lr_warmup_steps': ('Warmup steps', 0, None, 'Kohakuの初期値0。開始時に学習率を徐々に上げるstep数。constantでは使用しません'),
         'kohaku_lr_min_ratio': ('Kohaku: 最小学習率の比率', 0.1, None, 'cosine・cosine_with_restarts専用。0.1は初期学習率の10%。既存設定の未指定値は従来の0を維持'),
         'max_train_epochs': ('学習エポック数（steps=0 時）', 10, None, '最大 steps が 0 の場合だけ使用'),
-        'max_train_steps': ('最大 steps（0: エポック指定）', 4000, None, 'Kohakuの開始値4000。途中保存を比較して採用STEPを選択'),
+        'max_train_steps': ('最大 steps（0: エポック指定）', 4000, None, 'Kohakuの基準値10000。途中保存を比較して採用STEPを選択'),
         'gradient_accumulation_steps': ('勾配累積', 1, None, '実効バッチ数 = バッチサイズ × 勾配累積'),
         'max_grad_norm': ('勾配クリップ', 1.0, None, 'Adafactor 選択時は書き出し時に 0 を使用'),
         'save_every_n_epochs': ('何エポックごとに保存（0: 無効）', 0, None, ''),
-        'save_every_n_steps': ('何 steps ごとに保存（0: 無効）', 100, None, 'Kohakuの初期値100。LoRAと再開用stateを保存する間隔'),
+        'save_every_n_steps': ('何 steps ごとに保存（0: 無効）', 100, None, 'Kohakuの基準値250。LoRAと再開用stateを保存する間隔'),
         'save_state': ('再開用の optimizer state も保存', True, None, 'モデルの保存間隔に合わせて保存。ディスク使用量が増えます'),
         'keep_latest_state_only': ('state は最新の1つだけ保持', True, None, '新しいstateの保存成功後に、この実行で作成した古いstateだけを削除。LoRAは削除しません'),
         'save_state_on_train_end': ('正常終了時にも state を保存', True, None, '強制停止時には保存できません。直近の保存済み state から再開'),
@@ -75,8 +75,12 @@ FIELDS = {
     },
     'memory': {
         'backend': ('学習エンジン', 'kohaku', ['sd-scripts', 'kohaku'], 'Kohaku用環境は「かんたん導入」で別途作成。再開stateはエンジン間で共有できません'),
-        'kohaku_memory_profile': ('Kohaku: メモリ構成', 'ckpt-resident', ['ckpt-ring4-actoff-optstream-gradoff', 'low', 'balanced', 'ckpt-resident', 'minimal', 'auto'], '12GBのINT8モデル向け初期値はckpt-resident。VRAM不足時はckpt-ring4-actoff-optstream-gradoffへ。下のswap・offload・Attentionはsd-scripts用'),
-        'kohaku_base_precision': ('Kohaku: ベース計算', 'auto', ['auto', 'int8', 'fp8_compute'], 'autoはモデルの保存精度。FP8は対応GPUで実測比較してください'),
+        'kohaku_memory_profile': ('Kohaku: メモリ構成', 'ckpt-resident', ['ckpt-ring4-actoff-optstream-gradoff', 'low', 'balanced', 'ckpt-resident', 'speed', 'minimal', 'auto'], 'ckpt-residentが初期値。speedは再計算なし・VRAM使用量増。下のswap・offload・Attentionはsd-scripts用'),
+        'kohaku_tune': ('Kohaku: カーネル調整', 'off', ['off', 'table'], 'offは保存済みの選択か既定値を使用。tableは未登録の処理を計測し保存。初回準備が長くなる場合があります'),
+        'kohaku_retune_steps': ('Kohaku: 再調整STEP数', 0, None, 'table時のみ有効。最初の何STEPまで再調整するか。比較開始値3、0で学習中の再調整なし'),
+        'kohaku_log_every': ('Kohaku: ログ間隔（STEP）', 1, None, '1以上。10でログ出力を減らせます。進捗表示の更新も粗くなります'),
+        'kohaku_metrics_every': ('Kohaku: メトリクス間隔（STEP）', 1, None, '1以上。10で記録頻度を下げます。lossなどの記録点が減ります'),
+        'kohaku_base_precision': ('Kohaku: ベース計算', 'auto', ['auto', 'int8', 'fp8_compute'], 'Kohaku新規はfp8_compute（sm89以降）。非対応GPUはautoへ。autoはモデルの保存精度。既存設定は維持'),
         'kohaku_max_tokens': ('Kohaku: 画像＋テキストのトークン上限', 6144, None, '12GB向け初期値6144。合計が超過するとテキストを切り詰めます。01モデルの上限はテキスト単体に適用'),
         'convrot_int8': ('DiT: ConvRot INT8', True, None, 'VRAM 12GB 向けの開始設定。量子化済みチェックポイントも自動検出されます'),
         'convrot_int8_text_encoder': ('Qwen: ConvRot INT8', True, None, 'VRAM 12GB 向けの開始設定。キャッシュ時の VRAM を削減'),
@@ -97,7 +101,7 @@ FIELDS = {
         'compile': ('torch.compile', False, None, '追加環境が必要。まず OFF で動作を確認'),
     },
     'flow': {
-        'timestep_sampling': ('Timestep sampling', 'sigma', ['sigma', 'uniform', 'sigmoid', 'shift', 'flux_shift', 'truncated_logit_normal'], '初期値sigma。Kohakuはsigmaとshiftに対応。sigmaは従来のMOSS方式'),
+        'timestep_sampling': ('Timestep sampling', 'sigma', ['sigma', 'uniform', 'sigmoid', 'shift', 'flux_shift', 'truncated_logit_normal'], 'Kohakuの基準値はshift・flow shift 3。sigmaは従来のMOSS方式'),
         'weighting_scheme': ('Weighting scheme', 'logit_normal', ['logit_normal', 'uniform', 'sigma_sqrt', 'cosmap', 'none', 'mode'], ''),
         'logit_mean': ('Logit mean', -1.09, None, ''),
         'logit_std': ('Logit std', 0.95, None, ''),
@@ -134,6 +138,14 @@ ENV_DEFAULTS = {'python': '', 'sd_scripts': '', 'kohaku_python': '', 'kohaku_sou
 
 def defaults(backend_name='kohaku', *, legacy=False):
     settings = {group: {key: copy.deepcopy(spec[1]) for key, spec in fields.items()} for group, fields in FIELDS.items()}
+    if backend_name == 'kohaku':
+        # New Kohaku training defaults; saved projects retain their values.
+        settings['dataset'].update(resolution=768, batch_size=1, caption_dropout_rate=0.0)
+        settings['training'].update(optimizer_type='AdamW8bit', max_train_steps=10000,
+                                    save_every_n_steps=250)
+        settings['flow'].update(timestep_sampling='shift', discrete_flow_shift=3.0)
+        settings['memory'].update(kohaku_tune='table', kohaku_retune_steps=3,
+                                  kohaku_base_precision='fp8_compute')
     if backend_name == 'sd-scripts':
         # Preserve historical missing-field values only when loading old projects.
         settings['memory']['backend'] = 'sd-scripts'
@@ -341,6 +353,9 @@ def validate(project, env=None, files=False):
     require(not (m['cache_text_encoder_outputs'] and d['shuffle_caption']), tr('TE キャッシュとキャプションシャッフルは併用できません'))
     require(m['max_data_loader_n_workers'] >= 0, tr('DataLoader workers は 0 以上にしてください'))
     require(m['num_cpu_threads_per_process'] >= 1, tr('CPU処理スレッド数は1以上の整数にしてください'))
+    require(m['kohaku_retune_steps'] >= 0, tr('{p0}: 0 以上にしてください', p0='kohaku_retune_steps'))
+    for key in ('kohaku_log_every', 'kohaku_metrics_every'):
+        require(m[key] >= 1, tr('{p0}: 0 より大きい値が必要です', p0=key))
     if is_sd_scripts:
         require(not (m['max_data_loader_n_workers'] == 0 and m['persistent_data_loader_workers']), tr('workers=0 の場合は worker 維持を OFF にしてください'))
         require(m['attn_mode'] != 'xformers' or m['split_attn'], tr('xformers には Split attention が必要です'))
@@ -561,7 +576,8 @@ def training_config(project, run_dir):
               'log_with': 'tensorboard', 'dataset_config': str(run_dir / 'dataset.toml')}
     for group in ('model', 'training', 'memory'):
         config.update({k: v for k, v in s[group].items() if v != ''})
-    for key in ('backend', 'kohaku_memory_profile', 'kohaku_base_precision', 'kohaku_max_tokens'):
+    for key in ('backend', 'kohaku_memory_profile', 'kohaku_base_precision', 'kohaku_max_tokens',
+                'kohaku_tune', 'kohaku_retune_steps', 'kohaku_log_every', 'kohaku_metrics_every'):
         config.pop(key, None)
     config.pop('kohaku_lr_min_ratio', None)  # Kohaku-only scheduler parameter
     config.pop('kohaku_ema', None)

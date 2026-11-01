@@ -1,17 +1,19 @@
 # 変更履歴
 
+## 0.2.6 — 2026-11-01
+
+- 新規Kohakuのベース計算をfp8_computeへ変更。sm89以降が必要で、非対応GPUはautoを選択。FP8_DGRADは16bitを維持し、既存の保存値とsd-scriptsの設定は変更しない。
+- 新規Kohakuの基準値を768px・LoRA 16/16・attn-mlp・AdamW8bit・LR 1e-4・Weight decay 5e-5・cosine・warmup 0・下限10%・shift 3・10000STEP・250STEP保存へ整理。batch 1、EMAなし、学習除外なし、最新stateのみ保持。
+- 「04 VRAM」にカーネル調整・再調整STEP数・ログ／メトリクス間隔を追加。新規初期値はtable・3・1・1。旧プロジェクトの未指定値は従来のoff・0・1・1を補完。
+- メモリ構成にspeedを追加。ckpt-residentとcompile OFFを既定として保持。12GB VRAMでは768推奨と明記。
+- GUI入力・設定生成・保存／読込・旧設定移行・日英表示のテストを追加し、README、設定ガイド、日英利用ガイド、リリースノートを更新。
+
+
 ## 0.2.5 — 2026-10-28
 
 - 再現性の良かったKohakuの実機設定を新規初期値へ反映。LoRA・16/16・AdamW・LR 0.0001・Weight decay 0.00005・cosine・warmup 0・1024px・4000STEP・100STEP保存・Caption dropout 0・EMAなし・学習除外なし・最新stateのみ保持。
 - 学習解像度欄と日英ガイドに、速度重視なら512または768へ下げる案内を追加。
 - RTX 4070 12GBで2026-10-28に4000STEP学習の正常終了を確認。sd-scriptsの初期値、既存プロジェクトと再開stateの設定は維持。
-
-
-## Unreleased
-
-- Kohaku: Constant/Cosineの終了STEP延長に対応。Cosineは保存時の学習率を維持して残り区間を延長し、再中断後も同じ曲線を復元。完走済みCosineの延長は案内を表示して拒否。
-- 再開画面に保存済み・終了・残りSTEPと学習率のプレビューを追加。元の実行を保持して新しい実行に再開元とスケジュールを記録。
-- 新規Kohaku既定値をRank/Alpha 8/8、500STEP保存、state全保持、EMAなしに変更。保存済み設定・sd-scriptsの既定値は維持。
 
 
 ## 0.2.4 — 2026-10-27

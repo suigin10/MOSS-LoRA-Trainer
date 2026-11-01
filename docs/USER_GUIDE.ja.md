@@ -74,10 +74,10 @@ sd-scripts の環境要件を優先してください。GUI と学習用 Python 
 
 ## 初期値と変更方法
 
-新規Kohakuの初期値はLoRA・Rank / Alpha 16 / 16・AdamW・学習率0.0001・Weight decay 0.00005・cosine・warmup 0・学習率下限10%・Attention＋FFN・上限4000STEP・100STEP保存・stateは最新のみ・1024px・Caption dropout 0・EMAなし・学習除外なしです。速度重視なら学習解像度を512または768へ下げてください。sd-scriptsを新規作成時に選ぶと、公式ガイドの例に合わせRank / Alpha 16 / 1・LR 0.0001・constant・10エポック・truncated_logit_normalを使用します。既存設定は維持します。全設定は[設定ガイド](STABLE_SETTINGS.md)を参照してください。
+新規KohakuはLoRA・Rank / Alpha 16 / 16・AdamW8bit・学習率0.0001・Weight decay 0.00005・cosine・warmup 0・学習率下限10%・Attention＋FFN・上限10000STEP・250STEP保存・stateは最新のみ・768px・Caption dropout 0・EMAなし・学習除外なしです。ベース計算はfp8_compute（sm89以降）で、非対応GPUはautoへ変更してください。12GB VRAMでは768推奨です。sd-scriptsは公式ガイドの例に合わせRank / Alpha 16 / 1・LR 0.0001・constant・10エポック・truncated_logit_normalを使用します。既存設定は維持します。詳細は[設定ガイド](STABLE_SETTINGS.md)を参照してください。
 UIの値は保存済みプロジェクトの設定です。更新だけで既存値を新しい初期値へ上書きしません。
-CAMEも選択できます。必要パッケージは「かんたん導入」で追加します。既定のSchedulerはcosineです。比較用のcosine_with_restartsも選べます。Restart周期数は初期値2（2周期・再スタート1回）で、この方式を選んだときだけ編集できます。
-Timestepの新規初期値はsigma、学習用flow shiftは1.0です。Kohakuも対応します。方式を変える場合はstateを外して新規学習してください。自然文キャプションではCaption dropoutを0にすることを推奨します。
+CAMEも選択できます。必要パッケージは「かんたん導入」で追加します。Kohakuの既定Schedulerはcosine、sd-scriptsはconstantです。比較用のcosine_with_restartsも選べます。Restart周期数は初期値2（2周期・再スタート1回）で、この方式を選んだときだけ編集できます。
+Timestepの新規初期値はKohakuがshift・学習用flow shift 3.0、sd-scriptsがtruncated_logit_normal・shift 1.0です。方式を変える場合はstateを外して新規学習してください。自然文キャプションではCaption dropoutを0にすることを推奨します。
 キャプション単体の上限は「01モデル」、画像＋テキストの合計上限は「04 VRAM」のKohaku設定です。
 
 ### LoRAとstateの保存
@@ -292,3 +292,11 @@ KohakuMossTrainerは **KohakuMoss License 1.0** です。Apache-2.0に第10条�
 キャラクターLoKrの一括設定ボタンは廃止しました。LoKrは「学習方式」で選べます。KohakuのEMAは初期OFF（0）です。有効にすると通常版に加えて平均化重みを出力します。
 
 除外・包含パターンは両エンジンに対応します。1行1正規表現でモジュール名に完全一致させ、包含を除外の例外として扱います。Kohakuでは選択した学習対象の範囲内に適用します。
+
+## v0.2.6の速度設定
+
+新規Kohakuの基準値は768px・16/16・AdamW8bit・LR 1e-4・cosine（warmup 0、下限10%）・shift 3・10000STEP・250STEP保存です。12GB VRAMでは768推奨です。
+
+「04 VRAM」のベース計算は新規Kohakuでfp8_computeになります。sm89以降が必要で、非対応GPUはautoに変更してください。FP8_DGRADは内部で16bit固定です。
+
+カーネル調整・再調整STEP数は新規でtable・3、ログ／メトリクス間隔は1・1です。メモリ構成speedも選択できますが、VRAM消費が増えます。詳細は[速度設定ガイド](KOHAKU_SPEED_SETTINGS.md)を参照してください。既存プロジェクトの保存値は維持します。

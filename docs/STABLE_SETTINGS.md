@@ -4,23 +4,23 @@
 
 | 項目 / Setting | Kohaku（新規初期値） | sd-scripts（公式ガイドの設定例） |
 | --- | --- | --- |
-| 解像度 / Resolution | 1024 | 1024 |
+| 解像度 / Resolution | 768 | 1024 |
 | 学習方式 / Adapter type | LoRA | LoRA |
 | Rank / Alpha | 16 / 16 | 16 / 1 |
-| Optimizer | AdamW | AdamW8bit |
+| Optimizer | AdamW8bit | AdamW8bit |
 | 学習率 / Learning rate | 0.0001 | 0.0001 |
 | Scheduler | cosine | constant |
 | Warmup | 0 | 0 |
 | 最小学習率の比率 / Minimum LR ratio | 0.1（初期学習率の10%） | 対象外 |
 | 学習対象 / Training target | attn-mlp（Attention＋FFN） | 標準（または下記のFFN_down指定） |
-| 最大STEP / Total steps | 4000 | 10 epochs |
-| 保存間隔 / Save interval | 100 steps | 1 epoch |
+| 最大STEP / Total steps | 10000 | 10 epochs |
+| 保存間隔 / Save interval | 250 steps | 1 epoch |
 | Weight decay | 0.00005 | Optimizerの既定値 |
 | EMA | 0（無効） | 対象外 |
 | 学習除外 / Excluded modules | なし | 必要に応じて指定 |
 | Caption dropout | 0 | 0 |
-| Timestep sampling | sigma | truncated_logit_normal |
-| 学習用 flow shift | 1.0 | 1.0 |
+| Timestep sampling | shift | truncated_logit_normal |
+| 学習用 flow shift | 3.0 | 1.0 |
 | Sigmoid scale | 1.0 | 1.0 |
 | 勾配クリップ / Gradient clipping | 1 | 1 |
 | Batch / 勾配累積 / Accumulation | 1 / 1 | 1 / 1 |
@@ -30,9 +30,9 @@
 新規プロジェクトの作成画面で学習エンジンを選択すると、そのエンジンの初期値を適用します。既存プロジェクトのエンジン切り替えでは設定を上書きしません。sd-scriptsは同梱の公式ガイド`docs/moss_image_train_network.md`のコマンド例に準拠します。学習率は公式でも一例とされており、データセットに応じて調整してください。
 Choose the engine in the new-project dialog to apply its defaults. Switching an existing project preserves its settings.
 
-4000STEPは学習の上限として余裕を持たせた値です。100STEPごとの保存結果を比較し、用途に合う途中のチェックポイントを選んでください。保存済みプロジェクトや実行中の設定は変更しません。
+10000STEPを基準上限とし、250STEPごとの保存結果を比較して用途に合うチェックポイントを選んでください。保存済みプロジェクトや実行中の設定は変更しません。
 
-**速度重視なら学習解像度を512または768へ下げてください。**
+**12GB VRAMでは学習解像度768を推奨します。既存の解像度は維持し、必要に応じて手動で変更できます。**
 
 ## 12GB向けのメモリ設定
 
@@ -40,7 +40,7 @@ Choose the engine in the new-project dialog to apply its defaults. Switching an 
 | --- | --- | --- |
 | DiT・Qwen | INT8モデルファイル | ConvRot INT8 ON |
 | メモリ構成 / Memory profile | ckpt-resident | block swap 16 |
-| ベース計算 / Base precision | auto | INT8 backward bf16 |
+| ベース計算 / Base precision | fp8_compute（sm89以降） | INT8 backward bf16 |
 | Gradient checkpointing | profileに従う | ON |
 | CPU / Unsloth offload | profileに従う | OFF / OFF |
 | Attention | 自動 | torch |
@@ -48,7 +48,7 @@ Choose the engine in the new-project dialog to apply its defaults. Switching an 
 | DataLoader workers / CPU threads | 2 / 2 | 2 / 2 |
 | torch.compile / 学習中サンプル | OFF / OFF | OFF / OFF |
 
-- Kohakuのautoはモデルの保存精度を使います。12GBではINT8のDiT・Qwenファイルを指定してください。
+- 新規Kohakuはfp8_compute（sm89以降）が初期値です。非対応GPUはautoへ変更してください。autoはモデルの保存精度を使います。12GBではINT8のDiT・Qwenファイルを指定してください。FP8_DGRADは内部で16bit固定です。
 - KohakuでVRAMが不足する場合は、メモリ構成をckpt-ring4-actoff-optstream-gradoffへ変更します。
 - 容量別プリセットのボタンは廃止しました。量子化・swap・batchは必要に応じて個別に調整してください。
 
@@ -104,6 +104,10 @@ sd-scriptsでもFFN_downのみを試す場合は「05 Flow・LoRA 詳細」で�
 
 [参考: エマノン氏のMOSS-image LoRA作成まとめ](https://note.com/emanon_14/n/nc76e266c379f)。対象限定は学習条件の変更であり、画質が同一になる高速化ではありません。
 
+## Kohakuの速度調整
+
+「04 VRAM」にカーネル調整・再調整STEP数・ログ／メトリクス間隔があります。新規基準値はtable・3・1・1です。メモリ構成speedも選択できます。詳細は[Kohakuの速度設定](KOHAKU_SPEED_SETTINGS.md)を参照してください。
+
 ## sd-scriptsの速度調整
 
 - Latent・テキストのディスクキャッシュはONを維持します。
@@ -116,11 +120,11 @@ sd-scriptsでもFFN_downのみを試す場合は「05 Flow・LoRA 詳細」で�
 
 ## Optimizer
 
-両エンジンの初期OptimizerはAdamW8bitです。Kohakuはcosine・warmup 100、sd-scriptsは公式ガイドの例に合わせconstant・warmup 0を使用します。AdamWとCAMEも選べます。CAMEに切り替えても学習率・Schedulerは自動変更しません。CAMEはpytorch-optimizer 4.0.0を使い、専用環境へ「かんたん導入」で追加できます。KohakuではGPU上で通常stepを実行し、CAME標準のbetas=(0.9, 0.999, 0.9999)、eps1=1e-30、eps2=1e-16を使用します。Optimizerを変える場合はstateを外して新規学習してください。
+両エンジンの初期OptimizerはAdamW8bitです。Kohakuはcosine・warmup 0、sd-scriptsは公式ガイドの例に合わせconstant・warmup 0を使用します。AdamWとCAMEも選べます。CAMEに切り替えても学習率・Schedulerは自動変更しません。CAMEはpytorch-optimizer 4.0.0を使い、専用環境へ「かんたん導入」で追加できます。KohakuではGPU上で通常stepを実行し、CAME標準のbetas=(0.9, 0.999, 0.9999)、eps1=1e-30、eps2=1e-16を使用します。Optimizerを変える場合はstateを外して新規学習してください。
 
 ## Schedulerの比較
 
-既定はcosine（再スタートなし）です。比較するときは「03 学習」のLR schedulerでcosine_with_restartsを選びます。Kohaku・sd-scriptsの両方に対応します。
+Kohakuの既定はcosine（再スタートなし）、sd-scriptsの既定はconstantです。比較するときは「03 学習」のLR schedulerでcosine_with_restartsを選びます。Kohaku・sd-scriptsの両方に対応します。
 
 - Restart周期数の初期値は2です。2周期で、途中の再スタートは1回です。
 - warmupは学習開始時だけに適用し、残りのSTEP数を周期に分けます。周期数はこのSchedulerを選んだときだけ編集できます。
@@ -131,11 +135,11 @@ sd-scriptsでもFFN_downのみを試す場合は「05 Flow・LoRA 詳細」で�
 
 両エンジンで`polynomial`も選択できます。Warmup後から0まで減衰します。専用の「Polynomial power」は1でlinear相当、1より大きいと早めに減衰し、0より大きく1未満では後半に急減します。初期値は1です。cosineやlinear等ではこの値を使用しません。
 
-選択肢は`constant`・`constant_with_warmup`・`cosine`・`cosine_with_restarts`・`linear`・`polynomial`です。通常は既定のcosineから始めてください。`constant`ではwarmupを使用しません。
+選択肢は`constant`・`constant_with_warmup`・`cosine`・`cosine_with_restarts`・`linear`・`polynomial`です。各エンジンの既定値から始めてください。`constant`ではwarmupを使用しません。
 
 ## Timestep sampling
 
-新規Kohakuとsd-scriptsの開始設定はsigma・学習用flow shift 1.0です。sigmaではlogit mean -1.09・logit std 0.95を使用します。shiftを試す場合はTimestep samplingをshift、学習用flow shiftを3.0、sigmoid scaleを1.0に変更します。Kohakuではlogit_normal（mu=0、s=sigmoid scale）に静的shiftを適用し、sd-scriptsのshiftと同じ分布を作ります。KohakuのWeighting scheme欄はlogit_normalのまま使用します。shift時はlogit mean / stdを使用しません。
+新規Kohakuはshift・学習用flow shift 3.0、sd-scriptsはtruncated_logit_normal・学習用flow shift 1.0です。sigmaではlogit mean -1.09・logit std 0.95を使用します。shiftを試す場合はTimestep samplingをshift、学習用flow shiftを3.0、sigmoid scaleを1.0に変更します。Kohakuではlogit_normal（mu=0、s=sigmoid scale）に静的shiftを適用し、sd-scriptsのshiftと同じ分布を作ります。KohakuのWeighting scheme欄はlogit_normalのまま使用します。shift時はlogit mean / stdを使用しません。
 
 sigmaではWeighting schemeをlogit_normalにします。既存プロジェクトは保存済みのsigma・sigmoid等を維持します。方式を変更するときは新規学習を開始してください。サンプル生成用のflow shiftは別設定です。
 
@@ -143,7 +147,7 @@ sigmaではWeighting schemeをlogit_normalにします。既存プロジェク�
 
 - 既存プロジェクトは保存済み設定を保持します。新規初期値へ自動で置き換わりません。
 - state再開では学習対象・Rank・Alpha・Optimizer・Scheduler・学習率などを元の設定に揃えてください。
-- Kohakuのcosine等では再開時に総STEP上限を変更できません。総上限を増やす追加学習はconstantで対応します。
+- Kohakuのconstantは同じLRで総STEPを延長できます。未完了のcosineは保存時のLRから残り曲線を延長できます。完走済みcosineはこの方法では延長できないため、中間checkpointを選択してください。他のSchedulerは元の総上限を維持します。
 - 旧版のcosine設定で最小学習率の比率が未指定の場合は、従来の0を引き継ぎます。
 
 ## モデルの指定

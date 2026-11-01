@@ -557,5 +557,21 @@
   "Kohakuの初期値はAdamW。CAMEは「かんたん導入」で必要パッケージを追加。Adafactorはsd-scripts専用": "Kohaku defaults to AdamW. Easy setup installs the package needed for CAME. Adafactor is sd-scripts only.",
   "Kohakuの初期値0。開始時に学習率を徐々に上げるstep数。constantでは使用しません": "Kohaku defaults to 0. Steps used to gradually increase the initial LR; ignored by constant.",
   "Kohakuの初期値100。LoRAと再開用stateを保存する間隔": "Kohaku defaults to 100. Interval for saving adapters and resume state.",
-  "stateもLoRAと同じ保存間隔（Kohaku新規初期値100 steps）": "Save state at the same interval as adapters (Kohaku default: 100 steps)"
+  "stateもLoRAと同じ保存間隔（Kohaku新規初期値100 steps）": "Save state at the same interval as adapters (Kohaku default: 100 steps)",
+  "ckpt-residentが初期値。speedは再計算なし・VRAM使用量増。下のswap・offload・Attentionはsd-scripts用": "Default: ckpt-resident. speed disables recomputation and uses more VRAM. Swap, offload and Attention below are for sd-scripts.",
+  "Kohaku: カーネル調整": "Kohaku: Kernel tuning",
+  "offは保存済みの選択か既定値を使用。tableは未登録の処理を計測し保存。初回準備が長くなる場合があります": "off uses stored choices or defaults. table benchmarks missing operations and saves choices. Initial preparation may take longer.",
+  "Kohaku: 再調整STEP数": "Kohaku: Retune steps",
+  "table時のみ有効。最初の何STEPまで再調整するか。比較開始値3、0で学習中の再調整なし": "Only used with table. Retune during the first N steps; try 3. 0 disables retuning during training.",
+  "Kohaku: ログ間隔（STEP）": "Kohaku: Log interval (steps)",
+  "1以上。10でログ出力を減らせます。進捗表示の更新も粗くなります": "At least 1. Try 10 for fewer log lines. Progress updates also become less frequent.",
+  "Kohaku: メトリクス間隔（STEP）": "Kohaku: Metrics interval (steps)",
+  "1以上。10で記録頻度を下げます。lossなどの記録点が減ります": "At least 1. Try 10 to record less often, with fewer loss and other metric points.",
+  "Kohakuの基準値はAdamW8bit。CAMEは追加パッケージが必要。Adafactorはsd-scripts専用": "Kohaku baseline: AdamW8bit. CAME needs an extra package. Adafactor is for sd-scripts only.",
+  "Kohakuの基準値10000。途中保存を比較して採用STEPを選択": "Kohaku baseline: 10000. Compare saved checkpoints to select a step.",
+  "Kohakuの基準値250。LoRAと再開用stateを保存する間隔": "Kohaku baseline: 250. Interval for saving LoRA and resume state.",
+  "Kohakuの基準値はshift・flow shift 3。sigmaは従来のMOSS方式": "Kohaku baseline: shift with flow shift 3. sigma uses the original MOSS method.",
+  "stateもLoRAと同じ保存間隔（Kohaku基準値250 steps）": "State uses the same save interval as LoRA (Kohaku baseline: 250 steps)",
+  "正方形の基準解像度。16の倍数。12GB VRAMでは768推奨。既存設定は維持し、必要に応じて変更できます": "Square reference resolution, a multiple of 16. 768 is recommended for 12 GB VRAM. Saved settings are preserved and remain editable.",
+  "Kohaku新規はfp8_compute（sm89以降）。非対応GPUはautoへ。autoはモデルの保存精度。既存設定は維持": "New Kohaku projects use fp8_compute (sm89+). Select auto on unsupported GPUs. auto uses stored model precision. Saved settings are preserved."
 }

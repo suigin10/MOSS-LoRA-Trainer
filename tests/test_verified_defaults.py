@@ -17,6 +17,7 @@ class VerifiedDefaultsTests(unittest.TestCase):
                 learning_rate=.0002, weight_decay='0.0001', lr_warmup_steps=100,
                 save_every_n_steps=500, keep_latest_state_only=False)
             settings['dataset']['resolution'] = 512
+            settings['memory']['kohaku_base_precision'] = 'auto'
             settings['flow']['exclude_patterns'] = 'layers[.]22[.].*'
             store.save(project)
             self.assertEqual(store.load(store.directory(project) / 'project.json'), project)
@@ -25,14 +26,17 @@ class VerifiedDefaultsTests(unittest.TestCase):
             self.assertEqual((t['network_algo'], t['network_dim'], t['network_alpha'], t['kohaku_train_target']),
                              ('LoRA', 16, 16., 'attn-mlp'))
             self.assertEqual((t['optimizer_type'], t['learning_rate'], t['weight_decay'], t['lr_warmup_steps']),
-                             ('AdamW', .0001, '0.00005', 0))
-            self.assertEqual((t['max_train_steps'], t['save_every_n_steps'], t['kohaku_ema']), (4000, 100, 0.))
+                             ('AdamW8bit', .0001, '0.00005', 0))
+            self.assertEqual((t['max_train_steps'], t['save_every_n_steps'], t['kohaku_ema']), (10000, 250, 0.))
             self.assertTrue(t['keep_latest_state_only'])
-            self.assertEqual((fresh['dataset']['resolution'], fresh['dataset']['caption_dropout_rate']), (1024, 0.))
+            self.assertEqual((fresh['dataset']['resolution'], fresh['dataset']['caption_dropout_rate']), (768, 0.))
             self.assertEqual(fresh['flow']['exclude_patterns'], '')
+            self.assertEqual(fresh['memory']['kohaku_base_precision'], 'fp8_compute')
             project['settings'] = fresh
             project['subsets'] = [{'image_dir': 'C:/images', 'num_repeats': 1, 'class_tokens': ''}]
             self.assertEqual(validate(project, files=False), [])
             exported = knobs(project, Path(tmp))
-            self.assertEqual((exported['SAVE_EVERY'], exported['KEEP_LAST'], exported['SCHEDULE']['warmup']), (100, 1, 0))
+            self.assertEqual((exported['SAVE_EVERY'], exported['KEEP_LAST'], exported['SCHEDULE']['warmup']), (250, 1, 0))
             self.assertEqual(exported['PRESET'], 'attn-mlp')
+            self.assertEqual((exported['BASE_PRECISION'], exported['FP8_DGRAD']), ('fp8_compute', '16bit'))
+            self.assertEqual(defaults('sd-scripts')['memory']['kohaku_base_precision'], 'auto')

@@ -28,7 +28,7 @@ class VerifiedDefaultsTests(unittest.TestCase):
             self.assertEqual((t['optimizer_type'], t['learning_rate'], t['weight_decay'], t['lr_warmup_steps']),
                              ('AdamW8bit', .0001, '0.00005', 0))
             self.assertEqual((t['max_train_steps'], t['save_every_n_steps'], t['kohaku_ema']), (10000, 250, 0.))
-            self.assertTrue(t['keep_latest_state_only'])
+            self.assertFalse(t['keep_latest_state_only'])
             self.assertEqual((fresh['dataset']['resolution'], fresh['dataset']['caption_dropout_rate']), (768, 0.))
             self.assertEqual(fresh['flow']['exclude_patterns'], '')
             self.assertEqual(fresh['memory']['kohaku_base_precision'], 'fp8_compute')
@@ -36,7 +36,8 @@ class VerifiedDefaultsTests(unittest.TestCase):
             project['subsets'] = [{'image_dir': 'C:/images', 'num_repeats': 1, 'class_tokens': ''}]
             self.assertEqual(validate(project, files=False), [])
             exported = knobs(project, Path(tmp))
-            self.assertEqual((exported['SAVE_EVERY'], exported['KEEP_LAST'], exported['SCHEDULE']['warmup']), (250, 1, 0))
+            self.assertEqual((exported['SAVE_EVERY'], exported['KEEP_LAST'], exported['SCHEDULE']['warmup']), (250, 0, 0))
+            self.assertEqual((exported['SAMPLE_EVERY'], exported['SAMPLE_STEPS']), (500, 30))
             self.assertEqual(exported['PRESET'], 'attn-mlp')
             self.assertEqual((exported['BASE_PRECISION'], exported['FP8_DGRAD']), ('fp8_compute', '16bit'))
             self.assertEqual(defaults('sd-scripts')['memory']['kohaku_base_precision'], 'auto')

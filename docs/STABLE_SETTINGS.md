@@ -15,6 +15,7 @@
 | 学習対象 / Training target | attn-mlp（Attention＋FFN） | 標準（または下記のFFN_down指定） |
 | 最大STEP / Total steps | 10000 | 10 epochs |
 | 保存間隔 / Save interval | 250 steps | 1 epoch |
+| サンプル生成 / Sample generation | 500 STEPごと、30生成ステップ | 初期OFF |
 | Weight decay | 0.00005 | Optimizerの既定値 |
 | EMA | 0（無効） | 対象外 |
 | 学習除外 / Excluded modules | なし | 必要に応じて指定 |
@@ -32,7 +33,7 @@ Choose the engine in the new-project dialog to apply its defaults. Switching an 
 
 10000STEPを基準上限とし、250STEPごとの保存結果を比較して用途に合うチェックポイントを選んでください。保存済みプロジェクトや実行中の設定は変更しません。
 
-**12GB VRAMでは学習解像度768を推奨します。既存の解像度は維持し、必要に応じて手動で変更できます。**
+**12GB VRAMでは学習解像度768を推奨します。アニメ調のデータでは速度を優先して512pxも試せます。**
 
 ## 12GB向けのメモリ設定
 
@@ -147,7 +148,7 @@ sigmaではWeighting schemeをlogit_normalにします。既存プロジェク�
 
 - 既存プロジェクトは保存済み設定を保持します。新規初期値へ自動で置き換わりません。
 - state再開では学習対象・Rank・Alpha・Optimizer・Scheduler・学習率などを元の設定に揃えてください。
-- Kohakuのconstantは同じLRで総STEPを延長できます。未完了のcosineは保存時のLRから残り曲線を延長できます。完走済みcosineはこの方法では延長できないため、中間checkpointを選択してください。他のSchedulerは元の総上限を維持します。
+- Kohakuのconstantは同じLRで総STEPを延長できます。未完了のcosineは保存時のLRから残り曲線を延長できます。完走済みcosineは新しいCosine区間を追加できます。延長開始LRは空欄なら保存時の値、保存時の値が0なら正の値を指定します。延長終了LRは空欄なら0です。他のSchedulerは元の総上限を維持します。
 - 旧版のcosine設定で最小学習率の比率が未指定の場合は、従来の0を引き継ぎます。
 
 ## モデルの指定
@@ -166,4 +167,4 @@ Tokenizer欄は通常空欄で構いません。QwenのW4A8 GPTQ形式は非対�
 
 SFT版を使う場合はDiTを [INT8 SFT](https://huggingface.co/Comfy-Org/MOSS-Image/blob/main/diffusion_models/moss_image_sft_int8_convrot.safetensors) または [bf16 SFT](https://huggingface.co/Comfy-Org/MOSS-Image/blob/main/diffusion_models/moss_image_sft_bf16.safetensors) に変更します。
 
-Kohakuの新規プロジェクトではstateは最新の1つだけ保持します。全保持する場合は「state は最新の1つだけ保持」をOFFにします。
+Kohakuの新規プロジェクトではstateを全保持します。ディスク容量を節約する場合は「state は最新の1つだけ保持」をONにします。

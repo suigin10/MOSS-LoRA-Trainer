@@ -42,7 +42,7 @@ class KohakuTests(unittest.TestCase):
         fresh = self.store.create('official')
         values = knobs(fresh, self.root)
         self.assertEqual((values['DIM'], values['ALPHA']), (16, 16.0))
-        self.assertEqual(values['KEEP_LAST'], 1)
+        self.assertEqual(values['KEEP_LAST'], 0)
         self.assertEqual(values['OPTIMIZER'], 'adamw8bit')
         self.assertEqual(values['MEMORY_OVERRIDES'], {'optim_state': 'gpu', 'fused_step': False})
         self.assertEqual(values['LR'], 1e-4)

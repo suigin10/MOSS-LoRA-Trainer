@@ -74,7 +74,7 @@ sd-scripts の環境要件を優先してください。GUI と学習用 Python 
 
 ## 初期値と変更方法
 
-新規KohakuはLoRA・Rank / Alpha 16 / 16・AdamW8bit・学習率0.0001・Weight decay 0.00005・cosine・warmup 0・学習率下限10%・Attention＋FFN・上限10000STEP・250STEP保存・stateは最新のみ・768px・Caption dropout 0・EMAなし・学習除外なしです。ベース計算はfp8_compute（sm89以降）で、非対応GPUはautoへ変更してください。12GB VRAMでは768推奨です。sd-scriptsは公式ガイドの例に合わせRank / Alpha 16 / 1・LR 0.0001・constant・10エポック・truncated_logit_normalを使用します。既存設定は維持します。詳細は[設定ガイド](STABLE_SETTINGS.md)を参照してください。
+新規KohakuはLoRA・Rank / Alpha 16 / 16・AdamW8bit・学習率0.0001・Weight decay 0.00005・cosine・warmup 0・学習率下限10%・Attention＋FFN・上限10000STEP・250STEP保存・stateは全保持・768px・Caption dropout 0・EMAなし・学習除外なしです。ベース計算はfp8_compute（sm89以降）で、非対応GPUはautoへ変更してください。12GB VRAMでは768pxを推奨します。アニメ調のデータで速度を優先する場合は512pxも選べます。sd-scriptsは公式ガイドの例に合わせRank / Alpha 16 / 1・LR 0.0001・constant・10エポック・truncated_logit_normalを使用します。既存設定は維持します。詳細は[設定ガイド](STABLE_SETTINGS.md)を参照してください。
 UIの値は保存済みプロジェクトの設定です。更新だけで既存値を新しい初期値へ上書きしません。
 CAMEも選択できます。必要パッケージは「かんたん導入」で追加します。Kohakuの既定Schedulerはcosine、sd-scriptsはconstantです。比較用のcosine_with_restartsも選べます。Restart周期数は初期値2（2周期・再スタート1回）で、この方式を選んだときだけ編集できます。
 Timestepの新規初期値はKohakuがshift・学習用flow shift 3.0、sd-scriptsがtruncated_logit_normal・shift 1.0です。方式を変える場合はstateを外して新規学習してください。自然文キャプションではCaption dropoutを0にすることを推奨します。
@@ -84,7 +84,7 @@ Timestepの新規初期値はKohakuがshift・学習用flow shift 3.0、sd-scrip
 
 LoRAの保存間隔は自由に変更できます。例: 50 STEPごと、250 STEPごと、1エポックごと。STEP間隔とエポック間隔を両方指定することもできます。0にした間隔は無効です。過去のLoRAファイルはstate保持設定では削除しません。
 
-再開用stateはモデル保存時に作成し、「state は最新の1つだけ保持」がONなら、この実行中に正常保存した最新1つを残します。新しいstate保存が完了し、model・optimizer・scheduler・乱数・進捗ファイルが揃った後で古いstateを削除します。保存エラーや不完全な保存では前の正常なstateを残します。正常終了時のstate保存が成功した後は、それが最新の1つになります。別実行や再開元のstateを探して削除する処理はありません。既存の過去履歴の容量は自動では減りません。OFFにすれば保持制限を解除できます。新規Kohaku・sd-scriptsともON（最新のみ）が初期値です。
+再開用stateはモデル保存時に作成し、「state は最新の1つだけ保持」がONなら、この実行中に正常保存した最新1つを残します。新しいstate保存が完了し、model・optimizer・scheduler・乱数・進捗ファイルが揃った後で古いstateを削除します。保存エラーや不完全な保存では前の正常なstateを残します。正常終了時のstate保存が成功した後は、それが最新の1つになります。別実行や再開元のstateを探して削除する処理はありません。既存の過去履歴の容量は自動では減りません。OFFにすれば保持制限を解除できます。新規KohakuではOFF（全保持）、sd-scriptsではON（最新のみ）が初期値です。
 
 この方針はstateの保存回数ではなく保持数を減らします。保存時の書込み負荷と、一時的に新旧2つ分のディスク空き容量は必要です。古いstateを削除できなかった場合は警告をログに出し、学習を継続します。
 
@@ -104,7 +104,7 @@ Attention は初期値の `torch` を推奨します。`xformers` を選ぶと�
 
 「サンプル」タブに幅 1024 / 高さ 1024、50 ステップ、CFG 3.0、生成用 Flow shift 5.0、seed 42、negative 空欄、unconditional skip layer 22 を設定済みです。学習用 shift と生成用 shift は別項目です。
 
-12GB では学習中の自動生成を初期 OFF にしています。ON にした場合は初期設定で 250 STEP ごとに生成します。プロンプトは学習対象に置き換えてください。1 行 1 件で、行内の `--w` / `--h` / `--s` / `--l` / `--fs` / `--d` / `--n` が共通生成値より優先されます。画像は学習バックエンドが実行フォルダの `models/sample` 配下に保存します。サンプルの TE 出力を学習開始時にキャッシュするため、実行中の変更は次回から反映されます。単独の推論アプリは含みません。
+新規Kohakuは500 STEPごとに30ステップでサンプルを生成します。sd-scriptsの自動生成は初期OFFで、ONにすると初期設定では250 STEPごとに生成します。プロンプトは学習対象に置き換えてください。1 行 1 件で、行内の `--w` / `--h` / `--s` / `--l` / `--fs` / `--d` / `--n` が共通生成値より優先されます。画像は学習バックエンドが実行フォルダの `models/sample` 配下に保存します。サンプルの TE 出力を学習開始時にキャッシュするため、実行中の変更は次回から反映されます。単独の推論アプリは含みません。
 
 ## プロジェクト
 
@@ -147,7 +147,7 @@ KohakuではConstantとCosineの終了STEPを延長できます。終了STEPは�
 - 終了STEPを変えない場合: 元のスケジュールをそのまま再開します。
 - Constantの延長: 同じ学習率で続行します。完走済みstateからの延長にも対応します。
 - Cosineの延長: 保存時の学習率を起点に、新しい終了STEPで元の最小学習率へ到達するCosineにします。Warmup中の中断なら元のWarmupを完了してから減衰します。学習率を開始時の値へ戻すことはありません。
-- Cosine完走済み・下限到達済み: 延長できません。途中のcheckpointを選んでください。
+- Cosine完走済み: 重みとoptimizer stateを引き継いで新しいCosine区間を追加します。延長開始LRは空欄なら保存時の値を使います。保存時のLRが0の場合は正の値を指定します。延長終了LRは空欄なら0です。
 - 他のKohakuスケジュール: 終了STEPを変更せず再開してください。終了STEPの短縮には対応しません。
 
 重み・Optimizerのモーメントや更新回数・乱数・データ位置・累積STEPを復元します。延長後のカーブは新しい実行の `kohaku/config.json` に保存され、再中断時にもその続きを使用します。元の実行フォルダ（特にconfig.json）を保持してください。延長時に保存schedulerのカウンターとSTEP、または実際の学習率と計画が一致しなければ、更新前に停止します。画面の学習率は保存された設定からの計算値です。
@@ -253,7 +253,7 @@ KohakuはMSE lossと専用の解像度計画、LoRAターゲット指定を使�
 
 Kohaku選択時は、Epoch指定、初期LoRA重みからの追加学習、Adafactor、モジュール別Rank/LR、Text embedder学習、Caption shuffle・色拡張・ランダムクロップ、Epoch単位の保存/生成、開始前サンプル生成、サンプル行内オプションを実行前に拒否します。周期LoRA保存はKohakuのcheckpoint exportを使うため、state保存も必要です。
 
-終了STEPの延長はConstantとCosineに対応します。Cosine完走後の延長、他のスケジュールの上限変更には未対応です。
+終了STEPの延長はConstantとCosineに対応します。Cosine完走後は新しい減衰区間を追加できます。他のスケジュールは元の上限で再開します。
 
 これらはKohaku本体の制限ではなく、このGUI接続の対応範囲です。
 
@@ -295,7 +295,7 @@ KohakuMossTrainerは **KohakuMoss License 1.0** です。Apache-2.0に第10条�
 
 ## v0.2.6の速度設定
 
-新規Kohakuの基準値は768px・16/16・AdamW8bit・LR 1e-4・cosine（warmup 0、下限10%）・shift 3・10000STEP・250STEP保存です。12GB VRAMでは768推奨です。
+新規Kohakuの基準値は768px・16/16・AdamW8bit・LR 1e-4・cosine（warmup 0、下限10%）・shift 3・10000STEP・250STEP保存です。12GB VRAMでは768pxを推奨します。アニメ調のデータで速度を優先する場合は512pxも選べます。
 
 「04 VRAM」のベース計算は新規Kohakuでfp8_computeになります。sm89以降が必要で、非対応GPUはautoに変更してください。FP8_DGRADは内部で16bit固定です。
 

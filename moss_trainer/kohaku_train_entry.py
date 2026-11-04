@@ -94,7 +94,7 @@ def main():
             # Keep the effective curve consistent when restoring AnySchedule state.
             if not __package__:
                 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-            from moss_trainer.kohaku_resume import restore_schedule
+            from moss_trainer.kohaku_resume import factor_at, restore_schedule
             from moss_trainer.kohaku_backend import state_info
             from kohakumoss.training.optim.schedule import Schedule
             info = state_info(Path(knobs['RESUME']))
@@ -103,8 +103,12 @@ def main():
             previous_total = info.get('total_steps')
             if previous_total is None and info.get('snapshot'):
                 previous_total = info['snapshot']['settings']['training']['max_train_steps']
+            extending = previous_total is not None and knobs['STEPS'] > previous_total
+            source_factor = None
+            if extending and info['step'] >= previous_total and snapshot['settings']['training']['lr_scheduler'] == 'cosine':
+                source_factor = factor_at(info['schedule'], info['step'], previous_total)
             resume_context.enter_context(restore_schedule(Schedule, saved_step=info['step'],
-                extending=previous_total is not None and knobs['STEPS'] > previous_total))
+                extending=extending, source_factor=source_factor))
             print(f"Kohaku resume: step {info['step']} -> {knobs['STEPS']}; schedule={knobs['SCHEDULE']}", flush=True)
         if knobs.get('EMA'):
             from kohakumoss.training import entry

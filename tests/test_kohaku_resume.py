@@ -52,10 +52,29 @@ class ResumePlanTests(unittest.TestCase):
         curve = resume_schedule(self.training, self.info, {})
         self.assertEqual(factor_at(curve, 5000, 6000), 1)
 
-    def test_complete_cosine_shortening_unknown_and_other_modes_are_rejected(self):
+    def test_completed_cosine_adds_a_new_tail(self):
         self.training['max_train_steps'] = 6000
+        info = dict(self.info, step=4000)
+        tail = resume_schedule(self.training, info, {})
+        self.assertEqual(factor_at(tail, 4000, 6000), 0.1)
+        self.assertEqual(factor_at(tail, 6000, 6000), 0.0)
+
+    def test_completed_zero_floor_requires_a_positive_start_lr(self):
+        self.curve['min_value'] = 0.0
+        self.training['max_train_steps'] = 6000
+        info = dict(self.info, step=4000)
         with self.assertRaises(ValueError):
-            resume_schedule(self.training, dict(self.info, step=4000), {})
+            resume_schedule(self.training, info, {})
+        self.training.update(kohaku_tail_start_lr='2e-5', kohaku_tail_end_lr='2e-6')
+        tail = resume_schedule(self.training, info, {})
+        self.assertAlmostEqual(factor_at(tail, 4000, 6000), 0.1)
+        self.assertAlmostEqual(factor_at(tail, 6000, 6000), 0.01)
+        self.training['kohaku_tail_end_lr'] = '2e-5'
+        with self.assertRaises(ValueError):
+            resume_schedule(self.training, info, {})
+
+    def test_shortening_unknown_and_other_modes_are_rejected(self):
+        self.training['max_train_steps'] = 6000
         with self.assertRaises(ValueError):
             resume_schedule(self.training, dict(self.info, schedule=None), {})
         with self.assertRaises(ValueError):
@@ -135,6 +154,26 @@ class UpstreamScheduleTests(unittest.TestCase):
         for step in range(60, 201):
             self.assertAlmostEqual(s4.schedulers['lr'](step), factor_at(next_tail, step, 200))
         self.assertEqual(s4.schedulers['lr'](200), 0.1)
+
+    def test_completed_zero_floor_restores_optimizer_with_new_lr(self):
+        curve = dict(mode='cosine', end=10, min_value=0.0)
+        param, opt, scheduler = self.make(curve, 10)
+        self.advance(param, opt, scheduler, 10)
+        saved = copy.deepcopy(scheduler.state_dict())
+        training = dict(lr_scheduler='cosine', max_train_steps=20,
+                        learning_rate=0.0002, kohaku_tail_start_lr='2e-5')
+        tail = resume_schedule(training, dict(step=10, total_steps=10, schedule=curve), {})
+        p2, o2, s2 = self.make(tail, 20)
+        p2.data.copy_(param.detach())
+        o2.load_state_dict(copy.deepcopy(opt.state_dict()))
+        with restore_schedule(self.module.Schedule, saved_step=10, extending=True, source_factor=0):
+            s2.load_state_dict(saved)
+        self.assertEqual(s2.last_epoch, 10)
+        self.assertEqual(o2.state[p2]['step'].item(), 10)
+        self.assertAlmostEqual(o2.param_groups[0]['lr'], 2e-5)
+        self.advance(p2, o2, s2, 10)
+        self.assertFalse(self.torch.equal(param, p2))
+        self.assertEqual(o2.param_groups[0]['lr'], 0.0)
 
     def test_regular_resume_matches_uninterrupted_update(self):
         for mode in ('constant', 'cosine'):

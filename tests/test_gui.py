@@ -61,7 +61,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(current['training']['kohaku_train_target'], 'attn-mlp')
         self.assertEqual(current['training']['save_every_n_steps'], 250)
         self.assertEqual(current['training']['lr_warmup_steps'], 0)
-        self.assertTrue(current['training']['keep_latest_state_only'])
+        self.assertFalse(current['training']['keep_latest_state_only'])
         self.assertEqual((current['flow']['timestep_sampling'], current['flow']['discrete_flow_shift']), ('shift', 3.0))
         fresh['settings']['training'].update(network_dim=32, network_alpha=32, max_train_steps=2000, kohaku_train_target='ffn-down')
         fresh['settings']['flow'].update(timestep_sampling='shift', discrete_flow_shift=3.0)
@@ -367,7 +367,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.last_folder, latest)
         self.assertTrue(self.app.project_folder_button.cget('image'))
         self.assertTrue(self.app.run_folder_button.cget('image'))
-        self.assertEqual(self.app.project_folder_button.cget('text'), 'プロジェクトフォルダ')
+        self.assertEqual(self.app.project_folder_button.cget('text'), 'フォルダ')
         self.assertEqual(self.app.run_folder_button.cget('text'), '最新の学習フォルダ')
         with patch.object(self.app, 'open_folder') as opened:
             self.app.project_folder_button.invoke()
@@ -602,17 +602,18 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(training['resume'], str(state))
         self.assertEqual(training['lr_scheduler'], 'cosine')
 
-    def test_completed_cosine_cannot_be_silently_extended(self):
-        self.kohaku_resume_fixture(4000)
-        before = self.app.collect()
+    def test_completed_cosine_previews_and_applies_new_segment(self):
+        state = self.kohaku_resume_fixture(4000)
         dialog = ResumeDialog(self.app)
-        self.addCleanup(dialog.destroy)
         dialog.target.set('6000')
         self.assertIn('完走済み', dialog.preview.get())
-        with patch('moss_trainer.gui.messagebox.showerror') as error:
-            dialog.apply()
-        self.assertTrue(error.called)
-        self.assertEqual(self.app.collect(), before)
+        dialog.tail_end_lr.set('1e-6')
+        self.assertIn('終了時: 1e-06', dialog.preview.get())
+        dialog.apply()
+        training = self.app.collect()['settings']['training']
+        self.assertEqual(training['resume'], str(state))
+        self.assertEqual(training['max_train_steps'], 6000)
+        self.assertEqual(training['kohaku_tail_end_lr'], '1e-6')
 
     def test_resume_dialog_footer_is_visible_with_small_window_and_long_detail(self):
         dialog = ResumeDialog(self.app)

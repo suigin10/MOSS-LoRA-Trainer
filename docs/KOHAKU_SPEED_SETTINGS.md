@@ -4,9 +4,9 @@
 
 ## 新規プロジェクトの基準値
 
-768px、LoRA 16/16、attn-mlp、AdamW8bit、LR 1e-4、Weight decay 5e-5、cosine（warmup 0、下限10%）、shift 3、10000STEP、250STEP保存です。batch 1、EMAなし、学習除外なし、最新stateのみ保持。メモリ構成はckpt-resident、ベース計算はfp8_compute、torch.compileはOFFです。
+768px、LoRA 16/16、attn-mlp、AdamW8bit、LR 1e-4、Weight decay 5e-5、cosine（warmup 0、下限10%）、shift 3、10000STEP、250STEP保存です。batch 1、EMAなし、学習除外なし、全stateを保持。メモリ構成はckpt-resident、ベース計算はfp8_compute、torch.compileはOFFです。
 
-**12GB VRAMでは学習解像度768を推奨します。** 解像度は手動で変更でき、既存プロジェクトの保存値は維持します。
+**12GB VRAMでは学習解像度768を推奨します。** アニメ調のデータで速度を優先する場合は512pxも選べます。既存プロジェクトの保存値は維持します。
 
 ## FP8と対応GPU
 

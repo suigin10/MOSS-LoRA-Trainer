@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 from uuid import uuid4
 
 from .backends import backend, selected_environment, source_dir, environment_valid
@@ -90,7 +90,7 @@ class ProjectDialog(tk.Toplevel):
         self.backend = tk.StringVar(value='kohaku')
         self.backend_combo = ttk.Combobox(body, textvariable=self.backend, state='readonly', values=('kohaku', 'sd-scripts'))
         self.backend_combo.grid(row=5, column=1, sticky='ew', pady=6)
-        ttk.Label(body, text=tr('デフォルト新規でも現在のモデル設定を引き継ぎます。学習設定は初期値、画像サブセットは空欄です。コピーではデータ・学習設定も引き継ぎます。'), style='Hint.TLabel', wraplength=490).grid(row=6, column=0, columnspan=2, sticky='w', pady=8)
+        ttk.Label(body, text=tr('新規作成ではモデル設定を引き継ぎ、選択したエンジンの初期値で始めます。コピーでは画像フォルダと学習設定も引き継ぎます。再開stateと初期LoRA重みは引き継ぎません。'), style='Hint.TLabel', wraplength=490).grid(row=6, column=0, columnspan=2, sticky='w', pady=8)
         controls = ttk.Frame(self, padding=(24, 12))
         controls.grid(row=1, column=0, sticky='ew')
         ttk.Button(controls, text=tr('作成'), style='Accent.TButton', command=self.create).pack(side='right')
@@ -227,6 +227,16 @@ class ResumeDialog(tk.Toplevel):
         self.target = tk.StringVar(value='1500')
         self.target_entry = ttk.Entry(limit_row, textvariable=self.target, width=10)
         self.target_entry.pack(side='left')
+        self.tail_row = ttk.Frame(options)
+        self.tail_start_lr = tk.StringVar()
+        self.tail_end_lr = tk.StringVar()
+        for label, value in (
+            ('延長開始LR（空欄で保存時のLR）', self.tail_start_lr),
+            ('延長終了LR（空欄で0）', self.tail_end_lr),
+        ):
+            ttk.Label(self.tail_row, text=tr(label)).pack(side='left', padx=(0, 6))
+            ttk.Entry(self.tail_row, textvariable=value, width=12).pack(side='left', padx=(0, 12))
+            value.trace_add('write', self.update_preview)
         self.preview = tk.StringVar()
         ttk.Label(body, textvariable=self.preview, style='Hint.TLabel', wraplength=570).pack(anchor='w', pady=10)
         self.target.trace_add('write', self.update_preview)
@@ -263,6 +273,8 @@ class ResumeDialog(tk.Toplevel):
         self.target_mode = 'steps' if total else 'epochs'
         self.target_label.configure(text=tr('総 STEP 上限') if total else tr('総 Epoch 上限'))
         self.restore.set(bool(source))
+        self.tail_start_lr.set('')
+        self.tail_end_lr.set('')
         self.update_preview()
         self.detail.set(info['path'] + '\n' + (' / '.join(info['errors']) if info['errors'] else (tr('元設定あり: 復元して再開できます。') if source else tr('元設定なし: 自動の設定比較はできません。元のモデル・Rank・optimizer 等と揃えてください。'))))
 
@@ -271,6 +283,7 @@ class ResumeDialog(tk.Toplevel):
         if not selection or not hasattr(self, 'target_mode'):
             return
         info = self.items[int(selection[0])]
+        completed_cosine = False
         try:
             try:
                 target = int(self.target.get())
@@ -293,15 +306,24 @@ class ResumeDialog(tk.Toplevel):
                 fallback = {'mode': training['lr_scheduler'], 'end': original or target,
                             'warmup': training['lr_warmup_steps'] if training['lr_scheduler'] != 'constant' else 0,
                             'min_value': training.get('kohaku_lr_min_ratio', 0.0)}
+                completed_cosine = (original is not None and info['step'] >= original
+                                    and training['lr_scheduler'] == 'cosine')
+                if completed_cosine:
+                    self.tail_row.pack(fill='x', pady=6)
+                    training.update(kohaku_tail_start_lr=self.tail_start_lr.get(),
+                                    kohaku_tail_end_lr=self.tail_end_lr.get())
                 curve = resume_schedule(training, info, fallback)
                 if training['lr_scheduler'] in ('constant', 'cosine'):
-                    rate = training['learning_rate'] * factor_at(curve, info['step'], target)
-                    final = training['learning_rate'] * factor_at(curve, target, target)
+                    base_lr = info.get('learning_rate') or training['learning_rate']
+                    rate = base_lr * factor_at(curve, info['step'], target)
+                    final = base_lr * factor_at(curve, target, target)
                     lines.append(tr('再開時の学習率: {p0:.6g} / 終了時: {p1:.6g}', p0=rate, p1=final))
                 if original is None or target == original:
                     lines.append(tr('元の学習率スケジュールをそのまま再開します。'))
                 elif training['lr_scheduler'] == 'constant':
                     lines.append(tr('同じ学習率のまま終了STEPまで続けます。'))
+                elif completed_cosine:
+                    lines.append(tr('完走済みstateから新しいCosine区間を追加します。'))
                 else:
                     lines.append(tr('保存時の学習率を維持し、残りのCosineを新しい終了STEPまで延長します。Warmup中の場合は元のWarmupを完了します。'))
             else:
@@ -309,6 +331,9 @@ class ResumeDialog(tk.Toplevel):
             self.preview.set('\n'.join(lines))
         except (ValueError, TypeError, KeyError) as exc:
             self.preview.set(str(exc) if str(exc) else tr('終了STEPを整数で入力してください。'))
+        finally:
+            if not completed_cosine:
+                self.tail_row.pack_forget()
 
     def external(self):
         folder = filedialog.askdirectory(parent=self, title=tr('train_state.json を含む state フォルダ'))
@@ -349,7 +374,9 @@ class ResumeDialog(tk.Toplevel):
                 if target < info['epoch']:
                     raise ValueError(tr('総Epoch上限は保存済みEpoch以上で指定してください'))
                 training.update(max_train_steps=0, max_train_epochs=target)
-            training.update(resume=info['path'], network_weights='')
+            training.update(resume=info['path'], network_weights='',
+                            kohaku_tail_start_lr=self.tail_start_lr.get(),
+                            kohaku_tail_end_lr=self.tail_end_lr.get())
             errors = resume_differences(p, info)
             if backend(p['settings']) == 'kohaku':
                 from .kohaku_backend import problems
@@ -500,19 +527,25 @@ class App(tk.Tk):
         ttk.Label(header, text='Language', style='HeaderSubtitle.TLabel').pack(side='right')
         projectbar = ttk.Frame(self, padding=(24, 14, 24, 12))
         projectbar.grid(row=1, column=0, sticky='ew')
-        ttk.Label(projectbar, text=tr('プロジェクト')).pack(side='left', padx=(0, 10))
-        self.project_combo = ttk.Combobox(projectbar, state='readonly', width=32)
-        self.project_combo.pack(side='left')
+        projectbar.columnconfigure(1, weight=1)
+        ttk.Label(projectbar, text=tr('プロジェクト')).grid(row=0, column=0, sticky='w', padx=(0, 10))
+        self.project_combo = ttk.Combobox(projectbar, state='readonly', width=16)
+        self.project_combo.grid(row=0, column=1, sticky='ew')
         self.project_combo.bind('<<ComboboxSelected>>', self.switch_project)
-        self.new_button = ttk.Button(projectbar, text=tr('＋ 追加 / コピー'), command=self.new_project)
-        self.new_button.pack(side='left', padx=8)
-        self.delete_button = ttk.Button(projectbar, text=tr('削除'), command=self.delete_project)
-        self.delete_button.pack(side='left', padx=(0, 8))
-        self.import_button = ttk.Button(projectbar, text=tr('設定を読み込む'), command=self.import_settings)
-        self.import_button.pack(side='left', padx=(0, 8))
-        ttk.Button(projectbar, text=tr('設定を保存'), command=self.save).pack(side='left')
-        self.project_folder_button = ttk.Button(projectbar, text=tr('プロジェクトフォルダ'), command=self.open_project)
-        self.project_folder_button.pack(side='right')
+        actions = ttk.Frame(projectbar)
+        actions.grid(row=0, column=2, sticky='e', padx=(10, 0))
+        ttk.Button(actions, width=0, text=tr('上書き保存'), command=self.save).pack(side='left', padx=(0, 4))
+        self.save_as_button = ttk.Button(actions, width=0, text=tr('別プロジェクトとして保存'), command=self.save_as)
+        self.save_as_button.pack(side='left', padx=(0, 10))
+        self.new_button = ttk.Button(actions, width=0, text=tr('＋ 新規 / コピー'), command=self.new_project)
+        self.new_button.pack(side='left', padx=(0, 4))
+        self.import_button = ttk.Button(actions, width=0, text=tr('読込'), command=self.import_settings)
+        self.import_button.pack(side='left', padx=(0, 4))
+        self.project_folder_button = ttk.Button(actions, width=0, text=tr('フォルダ'), command=self.open_project)
+        self.project_folder_button.pack(side='left', padx=(0, 10))
+        self.delete_button = ttk.Button(actions, width=0, text=tr('削除'), command=self.delete_project)
+        self.delete_button.pack(side='left')
+
         info = ttk.Frame(self, padding=(24, 0, 24, 10))
         info.grid(row=2, column=0, sticky='ew')
         quick = ttk.Frame(info)
@@ -523,7 +556,7 @@ class App(tk.Tk):
         self.notebook = ttk.Notebook(self)
         self.notebook.grid(row=3, column=0, sticky='nsew', padx=24)
         self.pages = {}
-        tabs = [('model', tr('01 モデル')), ('dataset', tr('02 データセット')), ('training', tr('03 学習')), ('memory', tr('04 VRAM・速度')), ('flow', tr('05 Flow・LoRA 詳細')), ('samples', tr('06 サンプル'))]
+        tabs = [('model', tr('01 モデル')), ('dataset', tr('02 データセット')), ('training', tr('03 学習')), ('memory', tr('04 VRAM・速度')), ('flow', tr('05 Flow 詳細')), ('samples', tr('06 サンプル'))]
         for group, title in tabs:
             page = ScrollPage(self.notebook)
             self.pages[group] = page
@@ -533,25 +566,62 @@ class App(tk.Tk):
                 row = self.build_subsets(page.body)
             elif group == 'training':
                 modebar = ttk.Frame(page.body)
-                modebar.grid(row=0, column=0, columnspan=3, sticky='ew', pady=(0, 12))
                 ttk.Label(modebar, text=tr('学習の終了条件')).pack(side='left', padx=(0, 14))
                 self.stop_mode = tk.StringVar(value='steps')
                 ttk.Radiobutton(modebar, text=tr('STEP 数で指定'), variable=self.stop_mode, value='steps', command=self.set_stop_mode).pack(side='left', padx=6)
                 ttk.Radiobutton(modebar, text=tr('エポック数で指定'), variable=self.stop_mode, value='epochs', command=self.set_stop_mode).pack(side='left', padx=6)
                 resumebar = ttk.Frame(page.body)
-                resumebar.grid(row=1, column=0, columnspan=3, sticky='ew', pady=(0, 12))
                 ttk.Button(resumebar, text=tr('stateから再開・追加学習…'), command=self.resume_dialog).pack(side='left')
                 ttk.Button(resumebar, text=tr('再開指定を解除'), command=self.clear_resume).pack(side='left', padx=8)
-                ttk.Label(resumebar, text=tr('stateもLoRAと同じ保存間隔（Kohaku基準値250 steps）'), style='Hint.TLabel').pack(side='left', padx=8)
-                row = 2
+                ttk.Label(resumebar, text=tr('KohakuではSTEPごとのLoRA保存にstate保存が必要です。'), style='Hint.TLabel').pack(side='left', padx=8)
             elif group == 'memory':
                 presets = ttk.Frame(page.body)
                 presets.grid(row=0, column=0, columnspan=3, sticky='ew', pady=(0, 12))
                 ttk.Button(presets, text=tr('設定ガイド'), command=self.show_settings_guide).pack(side='right', padx=4)
                 row = 1
-            for key, spec in FIELDS[group].items():
-                self.field(page.body, group, key, spec, row)
-                row += 1
+            if group == 'training':
+                sections = (
+                    ('基本設定', None, (
+                        ('dataset', 'resolution'),
+                        ('training', 'network_algo network_dim network_alpha kohaku_train_target '
+                         'learning_rate lr_scheduler weight_decay'),
+                    )),
+                    ('学習期間・出力', modebar, (
+                        ('training', 'max_train_steps max_train_epochs save_every_n_steps '
+                         'save_every_n_epochs output_name'),
+                    )),
+                    ('最適化の詳細', None, (
+                        ('training', 'optimizer_type lr_warmup_steps kohaku_lr_min_ratio '
+                         'lr_scheduler_num_cycles lr_scheduler_power gradient_accumulation_steps '
+                         'max_grad_norm kohaku_ema seed'),
+                    )),
+                    ('DiT・LoRA 詳細', None, (
+                        ('training', 'lokr_factor'),
+                        ('flow', 'exclude_patterns include_patterns'),
+                    )),
+                    ('再開・追加学習', resumebar, (
+                        ('training', 'network_weights resume skip_until_initial_step save_state '
+                         'keep_latest_state_only save_state_on_train_end'),
+                    )),
+                )
+                for title, controls, fields in sections:
+                    ttk.Label(page.body, text=tr(title), style='Subtitle.TLabel').grid(
+                        row=row, column=0, columnspan=3, sticky='w', pady=(12, 4))
+                    row += 1
+                    if controls is not None:
+                        controls.grid(row=row, column=0, columnspan=3, sticky='ew', pady=(0, 8))
+                        row += 1
+                    for field_group, names in fields:
+                        for key in names.split():
+                            self.field(page.body, field_group, key, FIELDS[field_group][key], row)
+                            row += 1
+            else:
+                for key, spec in FIELDS[group].items():
+                    if (group, key) in (('dataset', 'resolution'), ('flow', 'exclude_patterns'),
+                                        ('flow', 'include_patterns')):
+                        continue
+                    self.field(page.body, group, key, spec, row)
+                    row += 1
         for key in ('backend', 'kohaku_memory_profile', 'kohaku_base_precision', 'convrot_int8', 'convrot_int8_text_encoder', 'blocks_to_swap'):
             self.variables[('memory', key)].trace_add('write', lambda *args: self.update_summary())
         self.variables[('dataset', 'batch_size')].trace_add('write', lambda *args: self.update_summary())
@@ -574,11 +644,11 @@ class App(tk.Tk):
         ttk.Label(footer, textvariable=self.status, wraplength=940).pack(anchor='w', pady=(0, 6))
         actions = ttk.Frame(footer)
         actions.pack(fill='x')
-        self.start_button = ttk.Button(actions, text=tr('▶ 学習を開始'), style='Accent.TButton', command=self.start)
+        self.start_button = ttk.Button(actions, width=0, text=tr('▶ 学習を開始'), style='Accent.TButton', command=self.start)
         self.start_button.pack(side='right', padx=(8, 0))
-        self.stop_button = ttk.Button(actions, text=tr('■ 停止'), command=self.stop, state='disabled')
+        self.stop_button = ttk.Button(actions, width=0, text=tr('■ 停止'), command=self.stop, state='disabled')
         self.stop_button.pack(side='right', padx=8)
-        ttk.Button(actions, text=tr('学習前チェック'), command=self.check).pack(side='right', padx=4)
+        ttk.Button(actions, width=0, text=tr('学習前チェック'), command=self.check).pack(side='right', padx=4)
         decorate_icons(self)
 
     def field(self, parent, group, key, spec, row):
@@ -619,7 +689,7 @@ class App(tk.Tk):
         panel = ttk.LabelFrame(parent, text=tr('画像サブセット'), padding=12)
         panel.grid(row=0, column=0, columnspan=3, sticky='ew', pady=(0, 12))
         panel.columnconfigure(0, weight=1)
-        ttk.Label(panel, text=tr('画像と同名の .txt を配置。サブフォルダは必要な数だけ追加してください。'), style='Hint.TLabel').grid(row=0, column=0, sticky='w')
+        ttk.Label(panel, text=tr('画像と同じベース名のキャプションを置き、拡張子を下で指定します。画像フォルダは個別に追加してください。'), style='Hint.TLabel').grid(row=0, column=0, sticky='w')
         self.subsets_panel = ttk.Frame(panel)
         self.subsets_panel.grid(row=1, column=0, sticky='ew')
         self.subsets_panel.columnconfigure(0, weight=1)
@@ -697,6 +767,7 @@ class App(tk.Tk):
         self.project_combo.set('')
         self.project_combo.configure(state='disabled')
         self.start_button.configure(state='disabled')
+        self.save_as_button.configure(state='disabled')
         self.delete_button.configure(state='disabled')
         self.last_folder = None
         for record in list(self.subset_rows):
@@ -710,12 +781,13 @@ class App(tk.Tk):
         self.reset_metrics()
         self.progress.stop()
         self.progress_text.set(tr('学習待機中'))
-        self.status.set(tr('プロジェクトがありません。「追加 / コピー」から作成してください。'))
+        self.status.set(tr('プロジェクトがありません。「新規 / コピー」から作成してください。'))
 
     def load_project(self, project):
         self.project = copy.deepcopy(project)
         self.project_combo.configure(state='disabled' if self.busy else 'readonly')
         self.start_button.configure(state='disabled' if self.busy else 'normal')
+        self.save_as_button.configure(state='disabled' if self.busy else 'normal')
         self.delete_button.configure(state='disabled' if self.busy else 'normal')
         for (group, key), var in self.variables.items():
             value = project['settings'][group][key]
@@ -749,6 +821,8 @@ class App(tk.Tk):
             raise ValueError(tr('プロジェクトを追加してください'))
         result = copy.deepcopy(self.project)
         result['settings'] = defaults()
+        for key in ('kohaku_tail_start_lr', 'kohaku_tail_end_lr'):
+            result['settings']['training'][key] = self.project['settings']['training'].get(key, '')
         for (group, key), var in self.variables.items():
             default = FIELDS[group][key][1]
             try:
@@ -809,11 +883,25 @@ class App(tk.Tk):
             self.project = project
             self.saved_snapshot = copy.deepcopy(project)
             self.projects = self.store.list()
-            self.status.set(tr('設定を保存しました') + (tr('（実行中の設定は開始時のスナップショットです）') if self.busy else ''))
+            self.status.set(tr('プロジェクトを上書き保存しました') + (tr('（実行中の設定は開始時のスナップショットです）') if self.busy else ''))
             return True
         except (ValueError, OSError) as exc:
             messagebox.showerror(tr('保存できません'), str(exc), parent=self)
             return False
+
+    def save_as(self):
+        if self.busy or self.project is None:
+            return
+        try:
+            source = self.collect()
+            name = simpledialog.askstring(
+                tr('別プロジェクトとして保存'), tr('新しいプロジェクト名'), parent=self,
+                initialvalue=source['name'][:93] + ' (copy)')
+            if name is not None:
+                project = self.store.create(name, source, preserve_output_name=True)
+                self.refresh_projects(project['id'])
+        except (ValueError, OSError) as exc:
+            messagebox.showerror(tr('保存できません'), str(exc), parent=self)
 
     def allow_switch(self):
         if self.project is None:
@@ -1074,6 +1162,7 @@ class App(tk.Tk):
         self.new_button.configure(state='disabled' if busy else 'normal')
         self.delete_button.configure(state='disabled' if busy or self.project is None else 'normal')
         self.import_button.configure(state='disabled' if busy else 'normal')
+        self.save_as_button.configure(state='disabled' if busy or self.project is None else 'normal')
         self.project_combo.configure(state='disabled' if busy or not self.projects else 'readonly')
         self.stop_button.configure(state='normal' if self.runner.running else 'disabled')
         self.status.set(text)
@@ -1256,7 +1345,7 @@ class App(tk.Tk):
             if target:
                 folder = Path(target) / ('moss_config_' + datetime.now().strftime('%Y%m%d_%H%M%S') + '_' + uuid4().hex[:6])
                 write_run(p, self.env, folder)
-                self.show_text(tr('設定のエクスポート'), tr('学習エンジン: {p0}', p0='Kohaku' if backend(p['settings']) == 'kohaku' else 'sd-scripts') + '\n\n' + str(folder) + tr('\n\n再度読み込む場合は「設定を読み込む」で、このフォルダの project_snapshot.json を選んでください。\n\n') + subprocess.list2cmdline(command(self.env, folder, p['settings'])))
+                self.show_text(tr('設定のエクスポート'), tr('学習エンジン: {p0}', p0='Kohaku' if backend(p['settings']) == 'kohaku' else 'sd-scripts') + '\n\n' + str(folder) + tr('\n\n再度読み込む場合は「読込」で、このフォルダの project_snapshot.json を選んでください。\n\n') + subprocess.list2cmdline(command(self.env, folder, p['settings'])))
         except (ValueError, OSError) as exc:
             messagebox.showerror(tr('設定のエクスポート'), str(exc), parent=self)
 

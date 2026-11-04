@@ -58,11 +58,22 @@ def resume_schedule(training, info, fallback):
         raise ValueError(tr('Kohaku: 終了STEPの延長はconstantとcosineに対応しています。他の方式は元の終了STEPを使用してください。'))
     if not saved:
         raise ValueError(tr('Kohaku: Cosine再開には元のconfig.jsonが必要です。元の実行フォルダを保持してください。'))
-    if step >= total:
-        raise ValueError(tr('Kohaku: Cosineは完走済みです。途中のcheckpointを選択してください。'))
     cfg = saved.get('lr', saved)
     current = factor_at(saved, step, total)
     floor = cfg.get('min_value', 0.0)
+    if step >= total:
+        base_lr = info.get('learning_rate') or training['learning_rate']
+        start_lr = training.get('kohaku_tail_start_lr', '').strip()
+        end_lr = training.get('kohaku_tail_end_lr', '').strip()
+        start_lr = float(start_lr) if start_lr else base_lr * current
+        end_lr = float(end_lr) if end_lr else 0.0
+        if not (math.isfinite(start_lr) and 0 < start_lr):
+            raise ValueError(tr('Kohaku: 延長開始LRに正の値を指定してください。'))
+        if not (0 <= end_lr < start_lr):
+            raise ValueError(tr('Kohaku: 延長終了LRは0以上、延長開始LR未満にしてください。'))
+        return {'mode': 'cosine', 'end': target, 'warmup': step,
+                'init_value': start_lr / base_lr, 'value': start_lr / base_lr,
+                'min_value': end_lr / base_lr}
     if current <= floor and step >= cfg.get('start', 0) + cfg.get('warmup', 0):
         raise ValueError(tr('Kohaku: 学習率が下限に達しています。下限に達する前のcheckpointを選択してください。'))
     if step < cfg.get('start', 0) + cfg.get('warmup', 0):
@@ -78,7 +89,7 @@ def resume_schedule(training, info, fallback):
 
 
 @contextmanager
-def restore_schedule(schedule_class, *, saved_step, extending=False):
+def restore_schedule(schedule_class, *, saved_step, extending=False, source_factor=None):
     """Load counters and optimizer state while retaining the effective curve.
 
     AnySchedule loads config/_last_lr but retains its constructed callables. Keep
@@ -92,8 +103,8 @@ def restore_schedule(schedule_class, *, saved_step, extending=False):
             raise ValueError('Cannot extend: saved scheduler counter differs from checkpoint step')
         restored = {**state, 'config': deepcopy(schedule.config)}
         if extending:
-            expected = [base * schedule.schedulers['lr'](state['last_epoch'])
-                        for base in state['base_param_groups']['lr']]
+            factor = schedule.schedulers['lr'](saved_step) if source_factor is None else source_factor
+            expected = [base * factor for base in state['base_param_groups']['lr']]
             actual = state['_last_lr']
             if len(expected) != len(actual) or any(
                     not math.isfinite(a) or not math.isclose(a, b, rel_tol=1e-7, abs_tol=1e-12)

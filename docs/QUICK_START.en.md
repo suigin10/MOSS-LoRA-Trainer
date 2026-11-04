@@ -1,4 +1,4 @@
-# MOSS LoRA Trainer with Kohaku v0.2.6
+# MOSS LoRA Trainer with Kohaku v0.2.7
 
 The app reopens the last selected project on startup. If it no longer exists, a new project is created with default settings.
 
@@ -18,7 +18,7 @@ To update, close the app and copy the new application files into its folder. Kee
 
 Choose the engine in **Add / Copy** when creating a fresh project. Kohaku is preselected; copies retain their source settings.
 
-- **Kohaku:** LoRA, attn-mlp, rank/alpha 16/16, AdamW8bit, LR 0.0001, weight decay 0.00005, cosine with no warmup and a 10% LR floor, **10000-step limit, saving every 250 steps, retaining only the latest resume checkpoint**. Resolution **768 (recommended for 12 GB VRAM)**, batch 1, caption dropout 0, EMA disabled, shift sampling with flow shift 3.0 and sigmoid scale 1.0, no excluded modules. Base precision **fp8_compute requires sm89+** (e.g. RTX 40 / 50 series); select **auto** on unsupported GPUs. FP8_DGRAD remains internally fixed at 16bit.
+- **Kohaku:** LoRA, attn-mlp, rank/alpha 16/16, AdamW8bit, LR 0.0001, weight decay 0.00005, cosine with no warmup and a 10% LR floor, **10000-step limit, saving every 250 steps, retaining all resume checkpoints**. Resolution **768 (recommended for 12 GB VRAM)**. Try 512 for faster training on anime-style datasets. Samples use 30 inference steps and run every 500 training steps. Other defaults include batch 1, caption dropout 0, EMA disabled, shift sampling with flow shift 3.0 and sigmoid scale 1.0, no excluded modules. Base precision **fp8_compute requires sm89+** (e.g. RTX 40 / 50 series); select **auto** on unsupported GPUs. FP8_DGRAD remains internally fixed at 16bit.
 - **sd-scripts:** follows the bundled official MOSS guide example: rank/alpha 16/1, AdamW8bit, LR 0.0001, constant LR, 10 epochs, saving each epoch, resolution 1024, truncated_logit_normal sampling with mean -1.09, std 0.95 and shift 1.0. No default training exclusion or EMA. These are starting values, not a universal optimum.
 - **Target filtering:** both engines accept one full-match regular expression per line. Includes override exclusions within the selected target. For example, `layers[.]22[.].*` excludes block 22. This is separate from unconditional skip layers used for sample generation.
 - **Memory:** adjust quantization, swapping and batch fields directly. Capacity presets and the Character LoKr button have been removed. The settings guide remains available. Training samples and compilation start OFF.
@@ -50,7 +50,7 @@ Run folders are under `data/projects/<ID>/runs/<run>/`. Final and periodic LoRAs
 
 Open **Resume / extend from state**, select a completed checkpoint and restore its original settings. Engines cannot share states. Interrupted runs should normally keep the same total limit and training settings. Force stop loses unsaved progress.
 
-sd-scripts can extend a completed run by increasing the total limit. For example, a checkpoint at step 1500 with a new limit of 3000 runs 1500 additional steps. The scheduler LR is recalculated at the saved step on the new curve while optimizer moments and counters are retained. Kohaku supports Constant extension and extending an unfinished Cosine curve from its saved LR. Completed Cosine runs require an intermediate checkpoint; other schedules keep the original total.
+sd-scripts can extend a completed run by increasing the total limit. For example, a checkpoint at step 1500 with a new limit of 3000 runs 1500 additional steps. The scheduler LR is recalculated at the saved step on the new curve while optimizer moments and counters are retained. Kohaku supports Constant extension and extending an unfinished Cosine curve from its saved LR. Completed Cosine runs can append a new Cosine segment from the saved checkpoint. Leave the start LR blank to use the saved rate, or enter a positive rate if the saved rate is zero. The end LR defaults to zero. Other schedules keep the original total.
 
 Changing training conditions requires a new run. sd-scripts can use initial LoRA weights for further training; Kohaku's GUI integration currently supports checkpoint resume rather than initial LoRA weights. It also rejects epoch limits, custom per-module rank/LR, text embedder training, random augmentation and inline sample options. The target selector described above is supported.
 

@@ -114,6 +114,8 @@ sd-scriptsでもFFN_downのみを試す場合は「05 Flow・LoRA 詳細」で�
 - Latent・テキストのディスクキャッシュはONを維持します。
 - VRAMに余裕があればblock swapを16から12、8と段階的に減らします。VRAM不足が出る場合は戻します。サンプル生成時の余裕も必要です。
 - さらに余裕がある場合のみGradient checkpointingのOFFを比較します。VRAM使用量が大きく増えるため12GBではONから開始してください。
+- 余裕の範囲で「Checkpointing を省略する後方ブロック数」（0〜42）を増やすと、後ろのブロックの再計算を省いて速くなります。VRAMは1ブロックあたり約1GB増えるのが目安です。ConvRot INT8で空いたVRAMの使い道として併用できます。
+- ベースモデルの量子化はメモリ設定のConvRot INT8（DiT / Qwen）を使ってください。sd-scriptsのMOSS-Image学習では `--fp8_base` は未対応で、指定しても無効化されます。
 - 学習中サンプルをOFFにすると生成の待ち時間を減らせます。保存を減らす方法もありますが、再開ポイントが少なくなります。
 - torch.compileは初回コンパイルの時間と追加メモリを含めて比較します。xformersへの変更やINT8 backwardへの変更で速くなるとは限りません。INT8 backwardは数値精度も変わります。
 

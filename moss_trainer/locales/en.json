@@ -127,6 +127,8 @@
   "画像サブセットの形式が不正です": "Invalid image subset format.",
   "画像サブセットの型が不正です": "Invalid image subset value types.",
   "不明な設定: {p0}": "Unknown setting: {p0}",
+  "読み込めなかったプロジェクト": "Projects that could not be loaded",
+  "次のプロジェクトは読み込めなかったため、一覧から除外しました。ファイルを修正するか、プロジェクトフォルダを削除してください。": "The following projects could not be loaded and were left out of the list. Fix the file or delete the project folder.",
   "設定の型が不正: {p0}": "Invalid setting type: {p0}",
   "設定に非有限数は使えません: {p0}": "Setting must be finite: {p0}",
   "{p0}: 有限の数値が必要です": "{p0}: enter a finite number.",

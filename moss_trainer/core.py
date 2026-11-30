@@ -223,7 +223,7 @@ class ProjectStore:
         name = name.strip()
         if not name or len(name) > 100:
             raise ValueError(tr('名前は 1〜100 文字で入力してください'))
-        if any(p['name'].casefold() == name.casefold() for p in self.list()):
+        if any(p['name'].casefold() == name.casefold() for p in self.list_tolerant()[0]):
             raise ValueError(tr('同じ名前のプロジェクトがあります'))
         settings = copy.deepcopy(source['settings']) if source else defaults(backend_name)
         if source is None and model_settings is not None:
@@ -299,6 +299,25 @@ class ProjectStore:
             # Corruption must be visible instead of silently hiding a project.
             result.append(self.load(path))
         return sorted(result, key=lambda p: p['name'].casefold())
+
+    def list_tolerant(self):
+        # Startup must survive a single broken project: load what can be
+        # loaded and report the rest, so the damage stays visible without
+        # taking the healthy projects (or the whole app) down with it.
+        projects, problems = [], []
+        for path in self.root.glob('*/project.json'):
+            try:
+                projects.append(self.load(path))
+            except Exception as exc:
+                label = path.parent.name
+                try:
+                    raw = json.loads(path.read_text(encoding='utf-8'))
+                    if isinstance(raw, dict) and isinstance(raw.get('name'), str) and raw['name'].strip():
+                        label = f"{raw['name']} ({path.parent.name})"
+                except Exception:
+                    pass
+                problems.append((path, label, str(exc)))
+        return sorted(projects, key=lambda p: p['name'].casefold()), problems
 
 
 def validate(project, env=None, files=False):

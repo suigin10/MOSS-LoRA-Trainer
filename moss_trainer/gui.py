@@ -435,9 +435,10 @@ class App(tk.Tk):
         self.step_memory = {}
         self.subset_rows = []
         self.project = None
+        self.load_problems = []
         self.style_ui()
         self.build()
-        projects = self.store.list()
+        projects, self.load_problems = self.store.list_tolerant()
         last_project_id = self.preferences.get('last_project_id')
         if not any(p['id'] == last_project_id for p in projects):
             base_name = tr('新しいプロジェクト') if projects or last_project_id else tr('はじめてのプロジェクト')
@@ -449,6 +450,10 @@ class App(tk.Tk):
             project = self.store.create(name)
             last_project_id = project['id']
         self.refresh_projects(last_project_id)
+        if self.load_problems:
+            details = '\n'.join(f'{label}: {message}' for _path, label, message in self.load_problems)
+            messagebox.showwarning(tr('読み込めなかったプロジェクト'),
+                                   tr('次のプロジェクトは読み込めなかったため、一覧から除外しました。ファイルを修正するか、プロジェクトフォルダを削除してください。') + '\n\n' + details, parent=self)
         self.poll_id = self.after(150, self.poll)
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.bind_all('<Control-s>', lambda e: self.save())
@@ -751,7 +756,7 @@ class App(tk.Tk):
         self.log.pack(fill='both', expand=True)
 
     def refresh_projects(self, select_id=None):
-        self.projects = self.store.list()
+        self.projects, self.load_problems = self.store.list_tolerant()
         self.project_combo.configure(values=[p['name'] for p in self.projects])
         if self.projects:
             index = next((i for i, p in enumerate(self.projects) if p['id'] == select_id), 0)
@@ -882,7 +887,7 @@ class App(tk.Tk):
             self.store.save(project)
             self.project = project
             self.saved_snapshot = copy.deepcopy(project)
-            self.projects = self.store.list()
+            self.projects, self.load_problems = self.store.list_tolerant()
             self.status.set(tr('プロジェクトを上書き保存しました') + (tr('（実行中の設定は開始時のスナップショットです）') if self.busy else ''))
             return True
         except (ValueError, OSError) as exc:
@@ -937,7 +942,7 @@ class App(tk.Tk):
         try:
             destination = self.store.remove(project)
             self.step_memory.pop(project['id'], None)
-            remaining = self.store.list()
+            remaining = self.store.list_tolerant()[0]
             if not remaining:
                 self.last_model_settings = copy.deepcopy(project['settings']['model'])
                 self.preferences.update(empty_projects=True, last_model_settings=self.last_model_settings)

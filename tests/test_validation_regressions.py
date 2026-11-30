@@ -92,5 +92,24 @@ class ValidationRegressionTests(unittest.TestCase):
         apply_character_lokr_preset(self.project['settings'])
         self.assertEqual(self.project['settings']['memory']['gradient_checkpointing_skip_blocks'], 0)
 
+    def test_list_tolerant_skips_broken_project_and_reports_it(self):
+        self.store.create('good-project')
+        bad = self.store.create('bad-project')
+        path = self.store.directory(bad) / 'project.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['settings']['training']['kohaku_clean_end_share'] = ''
+        path.write_text(json.dumps(data), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            self.store.list()
+        projects, problems = self.store.list_tolerant()
+        names = [p['name'] for p in projects]
+        self.assertIn('good-project', names)
+        self.assertNotIn('bad-project', names)
+        self.assertEqual(len(problems), 1)
+        self.assertIn('bad-project', problems[0][1])
+        self.assertIn('kohaku_clean_end_share', problems[0][2])
+        # Creating a project still works while a broken one is on disk.
+        self.store.create('third-project')
+
 if __name__ == '__main__':
     unittest.main()

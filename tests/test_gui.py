@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from moss_trainer.gui import App, ProjectDialog, ResumeDialog, ImportDialog, ScrollPage
-from moss_trainer.core import atomic_json, defaults
+from moss_trainer.core import ProjectStore, atomic_json, defaults
 
 
 class GuiTests(unittest.TestCase):
@@ -436,6 +437,27 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(len(restarted.store.list()), 1)
         finally:
             restarted.destroy()
+
+    def test_app_starts_when_a_project_file_is_broken(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('MOSS_TEST_TMP')) as td:
+            data_dir = Path(td) / 'data'
+            store = ProjectStore(data_dir / 'projects')
+            store.create('good')
+            bad = store.create('broken')
+            path = store.directory(bad) / 'project.json'
+            data = json.loads(path.read_text(encoding='utf-8'))
+            data['settings']['training']['kohaku_clean_end_share'] = ''
+            path.write_text(json.dumps(data), encoding='utf-8')
+            with patch('moss_trainer.gui.messagebox.showwarning') as warning:
+                app = App(data_dir)
+            try:
+                self.assertEqual(len(app.load_problems), 1)
+                self.assertIn('broken', app.load_problems[0][1])
+                self.assertIn('kohaku_clean_end_share', app.load_problems[0][2])
+                self.assertIsNotNone(app.project)
+                warning.assert_called_once()
+            finally:
+                app.destroy()
 
     def test_final_state_can_extend_total_steps(self):
         run = self.app.store.directory(self.app.project) / 'runs' / 'completed'

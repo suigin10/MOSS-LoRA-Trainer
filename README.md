@@ -3,7 +3,7 @@
 **MOSS-ImageのLoRAを作成する、Windows向け学習GUI。**
 Kohaku / sd-scriptsの導入から、データセット設定・学習・追加学習・LoRA出力まで操作できます。
 
-[最新版 v0.2.7 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
+[最新版 v0.2.8 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
 
 <img src="docs/images/amber-ui.png" alt="琥珀色UIの学習設定画面" width="800">
 

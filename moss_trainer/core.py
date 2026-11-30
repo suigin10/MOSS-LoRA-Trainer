@@ -4,12 +4,14 @@ from .i18n import tr
 from .backends import backend, selected_environment, environment_valid, source_dir
 
 import copy
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import re
 import signal
+import struct
 import subprocess
 import threading
 from datetime import datetime
@@ -759,6 +761,161 @@ def caption_audit(folder, extension='.txt', multiline=True):
     return result
 
 
+def image_size(path):
+    """Read pixel dimensions from an image header using only the stdlib.
+
+    The GUI runtime deliberately avoids Pillow, so parse PNG, JPEG, GIF,
+    BMP and WebP headers directly. Returns (width, height), or None when
+    the format is unsupported or the file cannot be read.
+    """
+    try:
+        with open(path, 'rb') as handle:
+            head = handle.read(32)
+            if head.startswith(b'\x89PNG\r\n\x1a\n') and len(head) >= 24:
+                return struct.unpack('>II', head[16:24])
+            if head[:6] in (b'GIF87a', b'GIF89a') and len(head) >= 10:
+                return struct.unpack('<HH', head[6:10])
+            if head.startswith(b'BM') and len(head) >= 26:
+                width, height = struct.unpack('<ii', head[18:26])
+                return abs(width), abs(height)
+            if head.startswith(b'RIFF') and head[8:12] == b'WEBP' and len(head) >= 30:
+                kind = head[12:16]
+                if kind == b'VP8X':
+                    return (int.from_bytes(head[24:27], 'little') + 1,
+                            int.from_bytes(head[27:30], 'little') + 1)
+                if kind == b'VP8L' and len(head) >= 25:
+                    bits = int.from_bytes(head[21:25], 'little')
+                    return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+                if kind == b'VP8 ' and head[23:26] == b'\x9d\x01\x2a':
+                    return (struct.unpack('<H', head[26:28])[0] & 0x3FFF,
+                            struct.unpack('<H', head[28:30])[0] & 0x3FFF)
+                return None
+            if head.startswith(b'\xff\xd8'):
+                handle.seek(2)
+                while True:
+                    marker_bytes = handle.read(2)
+                    if len(marker_bytes) < 2 or marker_bytes[0] != 0xFF:
+                        return None
+                    marker = marker_bytes[1]
+                    if marker == 0xD9:
+                        return None
+                    if marker in (0x01, 0xD8) or 0xD0 <= marker <= 0xD7:
+                        continue
+                    length_bytes = handle.read(2)
+                    if len(length_bytes) < 2:
+                        return None
+                    length = struct.unpack('>H', length_bytes)[0]
+                    if length < 2:
+                        return None
+                    if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                        data = handle.read(5)
+                        if len(data) < 5:
+                            return None
+                        height, width = struct.unpack('>HH', data[1:5])
+                        return width, height
+                    handle.seek(length - 2, 1)
+    except OSError:
+        return None
+    return None
+
+
+def dataset_audit(project):
+    """Audit dataset balance, planned epochs, image sizes and duplicates.
+
+    Read-only: dataset files are never modified. Sizes come from image
+    headers (see image_size); duplicates are exact byte-for-byte matches
+    across every subset, so the same image in two subsets is reported.
+    """
+    settings = project['settings']
+    dataset, training = settings['dataset'], settings['training']
+    resolution = dataset['resolution']
+    subsets, total_images, total_presentations = [], 0, 0
+    hashes, short_sides = {}, []
+    for index, sub in enumerate(project['subsets']):
+        entry = {'index': index, 'image_dir': sub['image_dir'],
+                 'num_repeats': sub['num_repeats'], 'exists': False,
+                 'images': 0, 'presentations': 0, 'share_percent': 0.0,
+                 'measured': 0, 'below_resolution': 0}
+        folder = Path(sub['image_dir']) if sub['image_dir'].strip() else None
+        if folder is not None and folder.is_dir():
+            entry['exists'] = True
+            audit = caption_audit(folder, dataset['caption_extension'],
+                                  dataset['enable_multiline_caption'])
+            entry['images'] = len(audit['images'])
+            entry['presentations'] = entry['images'] * sub['num_repeats']
+            for image in audit['images']:
+                size = image_size(image)
+                if size:
+                    entry['measured'] += 1
+                    short_sides.append(min(size))
+                    if min(size) < resolution:
+                        entry['below_resolution'] += 1
+                try:
+                    digest = hashlib.sha256(image.read_bytes()).hexdigest()
+                except OSError:
+                    continue
+                hashes.setdefault(digest, []).append(image)
+        subsets.append(entry)
+        total_images += entry['images']
+        total_presentations += entry['presentations']
+    if total_presentations:
+        for entry in subsets:
+            entry['share_percent'] = 100.0 * entry['presentations'] / total_presentations
+    duplicates = [paths for paths in hashes.values() if len(paths) > 1]
+    effective_batch = dataset['batch_size'] * training['gradient_accumulation_steps']
+    steps_per_epoch = (total_presentations / effective_batch
+                       if effective_batch > 0 and total_presentations else None)
+    planned_steps = training['max_train_steps'] or None
+    planned_epochs = None
+    if steps_per_epoch:
+        if planned_steps:
+            planned_epochs = planned_steps / steps_per_epoch
+        elif training['max_train_epochs']:
+            planned_epochs = float(training['max_train_epochs'])
+            planned_steps = math.ceil(planned_epochs * steps_per_epoch)
+    short_sides.sort()
+    return {'subsets': subsets, 'total_images': total_images,
+            'total_presentations': total_presentations,
+            'steps_per_epoch': steps_per_epoch,
+            'planned_steps': planned_steps, 'planned_epochs': planned_epochs,
+            'resolution': resolution,
+            'measured': sum(entry['measured'] for entry in subsets),
+            'below_resolution': sum(entry['below_resolution'] for entry in subsets),
+            'min_short_side': short_sides[0] if short_sides else None,
+            'median_short_side': short_sides[len(short_sides) // 2] if short_sides else None,
+            'max_short_side': short_sides[-1] if short_sides else None,
+            'duplicate_groups': duplicates,
+            'duplicate_files': sum(len(paths) - 1 for paths in duplicates)}
+
+
+def _audit_lines(project):
+    info = dataset_audit(project)
+    lines = ['', tr('--- データセット監査 ---')]
+    for entry in info['subsets']:
+        if entry['exists']:
+            lines.append(tr('構成比: {p0}: 提示 {p1} 枚相当（{p2}%）/ repeat {p3} / 学習解像度未満 {p4} 枚',
+                            p0=entry['image_dir'], p1=entry['presentations'],
+                            p2=f"{entry['share_percent']:.1f}", p3=entry['num_repeats'],
+                            p4=entry['below_resolution']))
+    if info['planned_steps'] and info['planned_epochs'] is not None:
+        lines.append(tr('計画: 総STEP {p0} / 約 {p1} epoch（1 epoch ≒ {p2} STEP）',
+                        p0=info['planned_steps'], p1=f"{info['planned_epochs']:.1f}",
+                        p2=f"{info['steps_per_epoch']:.1f}"))
+    if info['measured']:
+        lines.append(tr('解像度（短辺）: 測定 {p0} 枚 / 最小 {p1} / 中央値 {p2} / 最大 {p3} / 学習解像度 {p4} 未満 {p5} 枚',
+                        p0=info['measured'], p1=info['min_short_side'],
+                        p2=info['median_short_side'], p3=info['max_short_side'],
+                        p4=info['resolution'], p5=info['below_resolution']))
+    if info['duplicate_groups']:
+        lines.append(tr('重複: 同一画像が {p0} 組あります（余分な {p1} 枚分が二重に学習されます）',
+                        p0=len(info['duplicate_groups']), p1=info['duplicate_files']))
+        for paths in info['duplicate_groups'][:5]:
+            lines.append(tr('  重複: {p0} = {p1}', p0=paths[0].name, p1=paths[1].name))
+    else:
+        lines.append(tr('重複: 同一画像の重複はありません'))
+    return lines
+
+
 def dataset_report(project):
     lines, total = [], 0
     ext = project['settings']['dataset']['caption_extension']
@@ -801,6 +958,7 @@ def dataset_report(project):
     else:
         lines.append(tr('合計 {p0} 枚相当 / steps の概算には正のバッチサイズ・勾配累積が必要です', p0=total))
     lines.append(tr('caption がない画像には class tokens が使われます。画像フォルダは再帰走査しません。'))
+    lines.extend(_audit_lines(project))
     return '\n'.join(lines)
 
 

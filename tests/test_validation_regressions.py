@@ -83,5 +83,14 @@ class ValidationRegressionTests(unittest.TestCase):
         config = training_config(self.project, self.root / 'run')
         self.assertEqual(config['gradient_checkpointing_skip_blocks'], 7)
 
+    def test_presets_reset_skip_blocks_to_safe_baseline(self):
+        from moss_trainer.core import apply_character_lokr_preset, apply_preset
+        self.project['settings']['memory']['gradient_checkpointing_skip_blocks'] = 10
+        apply_preset(self.project['settings'], '12GB')
+        self.assertEqual(self.project['settings']['memory']['gradient_checkpointing_skip_blocks'], 0)
+        self.project['settings']['memory']['gradient_checkpointing_skip_blocks'] = 10
+        apply_character_lokr_preset(self.project['settings'])
+        self.assertEqual(self.project['settings']['memory']['gradient_checkpointing_skip_blocks'], 0)
+
 if __name__ == '__main__':
     unittest.main()

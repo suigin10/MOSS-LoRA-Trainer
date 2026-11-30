@@ -176,7 +176,8 @@ def apply_preset(settings, preset):
     m.update(convrot_int8=preset != '24GB+', convrot_int8_text_encoder=preset != '24GB+',
              blocks_to_swap=16 if preset == '12GB' else 0,
              cpu_offload_checkpointing=False, unsloth_offload_checkpointing=False,
-             gradient_checkpointing=True, cache_latents=True, cache_latents_to_disk=True,
+             gradient_checkpointing=True, gradient_checkpointing_skip_blocks=0,
+             cache_latents=True, cache_latents_to_disk=True,
              cache_text_encoder_outputs=True, cache_text_encoder_outputs_to_disk=True)
     settings['dataset']['batch_size'] = 1
     m['kohaku_memory_profile'] = 'ckpt-resident'
@@ -190,7 +191,8 @@ def apply_character_lokr_preset(settings):
                      'weight_decay': '0.00005', 'kohaku_ema': 0.99,
                      'gradient_accumulation_steps': 2, 'resume': '', 'network_weights': ''},
         'dataset': {'resolution': 512, 'batch_size': 2},
-        'memory': {'convrot_int8': True, 'convrot_int8_text_encoder': True, 'blocks_to_swap': 0},
+        'memory': {'convrot_int8': True, 'convrot_int8_text_encoder': True, 'blocks_to_swap': 0,
+                   'gradient_checkpointing_skip_blocks': 0},
         'flow': {'timestep_sampling': 'shift', 'discrete_flow_shift': 3.0, 'sigmoid_scale': 1.0},
     }
     for group, values in updates.items():

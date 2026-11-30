@@ -267,7 +267,12 @@ class ProjectStore:
         # Missing known fields get defaults; unknown fields are rejected, never silently launched.
         merged = defaults('sd-scripts', legacy=True)
         # A project saved before backend selection existed always used sd-scripts.
-        merged['memory']['backend'] = p['settings'].get('memory', {}).get('backend', 'sd-scripts')
+        # Seed the backend only from a well-formed value; a malformed group or
+        # backend must fall through to the type/choice checks below instead of
+        # crashing here or smuggling an unvalidated value into the merged copy.
+        memory_group = p['settings'].get('memory')
+        if isinstance(memory_group, dict) and memory_group.get('backend') in ('sd-scripts', 'kohaku'):
+            merged['memory']['backend'] = memory_group['backend']
         for group, values in p['settings'].items():
             if group not in merged or not isinstance(values, dict):
                 raise ValueError(tr('不明な設定: {p0}', p0=group))
@@ -312,6 +317,7 @@ def validate(project, env=None, files=False):
     is_sd_scripts = backend(s) == 'sd-scripts'
     for key in (('resolution', 'bucket_reso_steps', 'min_bucket_reso', 'max_bucket_reso') if is_sd_scripts else ('resolution',)):
         require(d[key] >= 16 and d[key] % 16 == 0, tr('{p0}: 16 以上の 16 の倍数にしてください', p0=key))
+    require(d['resolution'] <= 4096, tr('resolution: 4096 以下にしてください'))
     if is_sd_scripts:
         require(d['min_bucket_reso'] <= d['max_bucket_reso'], tr('Bucket 最小値は最大値以下にしてください'))
         for key in ('min_bucket_reso', 'max_bucket_reso'):
@@ -341,9 +347,12 @@ def validate(project, env=None, files=False):
                     tr('再スタートにはwarmup後に周期数以上のSTEP数が必要です。'))
     for key in ('max_train_steps', 'lr_warmup_steps', 'save_every_n_steps', 'save_every_n_epochs', 'max_grad_norm', 'seed'):
         require(t[key] >= 0, tr('{p0}: 0 以上にしてください', p0=key))
+    if t['max_train_steps'] > 0 and t['lr_scheduler'] != 'constant':
+        require(t['lr_warmup_steps'] < t['max_train_steps'],
+                tr('Warmupは総STEP数より小さくしてください。'))
     require(bool(re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]+', t['output_name'])) and t['output_name'] not in ('.', '..') and not t['output_name'].endswith((' ', '.')), tr('出力 LoRA 名に使用できない文字があります'))
     require(not re.fullmatch(r'(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?', t['output_name']), tr('Windows の予約名は出力名に使用できません'))
-    require(d['caption_extension'].startswith('.') and not re.search(r'[/\\\s]', d['caption_extension']), tr('キャプション拡張子は .txt の形式で入力してください'))
+    require(bool(re.fullmatch(r'\.[A-Za-z0-9]+', d['caption_extension'])), tr('キャプション拡張子は .txt の形式で入力してください'))
     for group, key in (('training', 'kohaku_lr_min_ratio'), ('dataset', 'caption_dropout_rate'), ('flow', 'rank_dropout'), ('flow', 'module_dropout')):
         require(0 <= s[group][key] <= 1, tr('{p0}: 0〜1 にしてください', p0=key))
     if is_sd_scripts:
@@ -384,12 +393,15 @@ def validate(project, env=None, files=False):
         require(s['samples']['sample_every_n_epochs'] >= 0 and s['samples']['sample_every_n_steps'] >= 0 and (s['samples']['sample_every_n_epochs'] > 0 or s['samples']['sample_every_n_steps'] > 0), tr('サンプル生成間隔を steps または epoch で 1 以上にしてください'))
         layers = s['samples']['sample_uncond_skip_layers']
         require(not layers or all(x.strip().isdigit() and 0 <= int(x) <= 41 for x in layers.split(',')), tr('Skip layers は 0〜41 のカンマ区切りにしてください'))
-    sample = s['samples']
-    for key in ('width', 'height'):
-        require(sample[key] >= 16 and sample[key] % 16 == 0, tr('生成 {p0}: 16 以上の 16 の倍数にしてください', p0=key))
-    require(sample['infer_steps'] >= 1, tr('生成ステップ数は 1 以上にしてください'))
-    require(sample['cfg'] >= 0 and sample['flow_shift'] > 0 and sample['sample_seed'] >= 0, tr('生成 CFG / seed は 0 以上、生成 shift は正数にしてください'))
-    require(not re.search(r'[\r\n]|--', sample['negative_prompt']), tr('共通 Negative prompt に改行や -- は使用できません'))
+        # Sample settings are exported only when samples are enabled; do not
+        # let stale values in a disabled section block an otherwise valid run.
+        sample = s['samples']
+        for key in ('width', 'height'):
+            require(sample[key] >= 16 and sample[key] % 16 == 0, tr('生成 {p0}: 16 以上の 16 の倍数にしてください', p0=key))
+            require(sample[key] <= 4096, tr('生成 {p0}: 4096 以下にしてください', p0=key))
+        require(sample['infer_steps'] >= 1, tr('生成ステップ数は 1 以上にしてください'))
+        require(sample['cfg'] >= 0 and sample['flow_shift'] > 0 and sample['sample_seed'] >= 0, tr('生成 CFG / seed は 0 以上、生成 shift は正数にしてください'))
+        require(not re.search(r'[\r\n]|--', sample['negative_prompt']), tr('共通 Negative prompt に改行や -- は使用できません'))
     require(bool(project['subsets']), tr('画像サブセットを 1 件以上追加してください'))
     for i, sub in enumerate(project['subsets'], 1):
         require(type(sub.get('num_repeats')) is int and sub['num_repeats'] >= 1, tr('サブセット {p0}: repeat は 1 以上の整数です', p0=i))
@@ -706,7 +718,7 @@ def write_run(project, env, run_dir):
 
 def caption_audit(folder, extension='.txt', multiline=True):
     """Read captions using sd-scripts naming rules; never edit dataset files."""
-    if not extension.startswith('.') or re.search(r'[/\\\s]', extension):
+    if not re.fullmatch(r'\.[A-Za-z0-9]+', extension):
         raise ValueError(tr('キャプション拡張子は .txt の形式で入力してください'))
     result = {key: [] for key in ('images', 'matched', 'readable', 'missing', 'empty', 'encoding_errors', 'read_errors', 'name_hints')}
     folder = Path(folder)
@@ -716,9 +728,12 @@ def caption_audit(folder, extension='.txt', multiline=True):
     for image in result['images']:
         base = str(image.with_suffix(''))
         candidates = [Path(base + extension)]
-        tokens = base.split('_')
+        # Split the file name only: splitting the full path let underscores in
+        # folder names count toward the gate and could resolve the fallback
+        # caption to a file outside the dataset folder.
+        tokens = image.stem.split('_')
         if len(tokens) >= 5:
-            candidates.append(Path('_'.join(tokens[:-4]) + extension))
+            candidates.append(image.parent / ('_'.join(tokens[:-4]) + extension))
         caption = next((p for p in candidates if p.is_file()), None)
         if caption is None:
             result['missing'].append((image, candidates[0]))

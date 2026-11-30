@@ -47,7 +47,7 @@ Choose the engine in the new-project dialog to apply its defaults. Switching an 
 | Attention | 自動 | torch |
 | Latent / text disk cache | ON / ON | ON / ON |
 | DataLoader workers / CPU threads | 2 / 2 | 2 / 2 |
-| torch.compile / 学習中サンプル | OFF / OFF | OFF / OFF |
+| torch.compile / 学習中サンプル | OFF / ON（500 STEPごと・30生成ステップ） | OFF / OFF |
 
 - 新規Kohakuはfp8_compute（sm89以降）が初期値です。非対応GPUはautoへ変更してください。autoはモデルの保存精度を使います。12GBではINT8のDiT・Qwenファイルを指定してください。FP8_DGRADは内部で16bit固定です。
 - KohakuでVRAMが不足する場合は、メモリ構成をckpt-ring4-actoff-optstream-gradoffへ変更します。

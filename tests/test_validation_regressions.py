@@ -69,5 +69,19 @@ class ValidationRegressionTests(unittest.TestCase):
         self.project['settings']['samples'].update(enabled=True, width=8192)
         self.assertTrue(validate(self.project))
 
+    def test_skip_blocks_default_and_bounds(self):
+        self.assertEqual(self.project['settings']['memory']['gradient_checkpointing_skip_blocks'], 0)
+        self.project['settings']['memory']['backend'] = 'sd-scripts'
+        self.project['settings']['memory']['gradient_checkpointing_skip_blocks'] = 42
+        self.assertEqual(validate(self.project), [])
+        self.project['settings']['memory']['gradient_checkpointing_skip_blocks'] = 43
+        self.assertTrue(any('skip' in e for e in validate(self.project)))
+
+    def test_skip_blocks_reach_training_config(self):
+        from moss_trainer.core import training_config
+        self.project['settings']['memory']['gradient_checkpointing_skip_blocks'] = 7
+        config = training_config(self.project, self.root / 'run')
+        self.assertEqual(config['gradient_checkpointing_skip_blocks'], 7)
+
 if __name__ == '__main__':
     unittest.main()

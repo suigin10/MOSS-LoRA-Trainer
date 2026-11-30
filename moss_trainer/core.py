@@ -91,6 +91,7 @@ FIELDS = {
         'convrot_int8_bwd': ('INT8 backward', 'bf16', ['bf16', 'int8'], 'bf16 が高精度。int8 は Triton / CUDA が必要'),
         'blocks_to_swap': ('CPU にスワップするブロック数', 16, None, '0〜40。12GB向け推奨は16。余裕が足りない場合は20以上へ。画像・生成条件でも必要量は変わります'),
         'gradient_checkpointing': ('Gradient checkpointing', True, None, 'メモリ削減のため通常 ON'),
+        'gradient_checkpointing_skip_blocks': ('Checkpointing を省略する後方ブロック数', 0, None, 'sd-scripts用。後ろのブロックの再計算を省いて高速化します。VRAMは増えます。Gradient checkpointing OFF時は無効'),
         'cpu_offload_checkpointing': ('CPU offload checkpointing', False, None, 'Block swap / Unsloth と併用不可'),
         'unsloth_offload_checkpointing': ('Unsloth offload checkpointing', False, None, 'Block swap / CPU offload と併用不可'),
         'cache_latents': ('Latent キャッシュ', True, None, ''),
@@ -359,6 +360,7 @@ def validate(project, env=None, files=False):
         require(0 <= s[group][key] <= 1, tr('{p0}: 0〜1 にしてください', p0=key))
     if is_sd_scripts:
         require(0 <= m['blocks_to_swap'] <= 40, tr('Block swap は 0〜40 にしてください'))
+        require(0 <= m['gradient_checkpointing_skip_blocks'] <= 42, tr('Gradient checkpointing skip は 0〜42 にしてください'))
         modes = sum([m['blocks_to_swap'] > 0, m['cpu_offload_checkpointing'], m['unsloth_offload_checkpointing']])
         require(modes <= 1, tr('Block swap / CPU offload / Unsloth はいずれか 1 つだけ選んでください'))
     require(not (m['cache_latents_to_disk'] and not m['cache_latents']), tr('ディスク Latent キャッシュには Latent キャッシュを ON にしてください'))

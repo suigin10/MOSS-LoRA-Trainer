@@ -19,7 +19,9 @@ from uuid import uuid4
 
 from .backends import backend, selected_environment, source_dir, environment_valid
 from .icons import load as load_icons, decorate as decorate_icons
-from .core import (FIELDS, ENV_DEFAULTS, ProjectStore, Runner, atomic_json,
+from .backends import ENGINE_NAMES
+from . import fizgig_backend
+from .core import (FIELDS, ENV_DEFAULTS, ProjectStore, Runner, atomic_json, optimizer_choices,
                    command, dataset_config, dataset_report, defaults, dump_toml, probe,
                    probe_errors, sample_prompts_text, state_info, discover_states,
                    apply_fast_character_preset,
@@ -89,7 +91,7 @@ class ProjectDialog(tk.Toplevel):
             self.source.current(next((i for i, p in enumerate(app.projects) if p['id'] == app.project['id']), 0))
         ttk.Label(body, text=tr('学習エンジン')).grid(row=5, column=0, sticky='w')
         self.backend = tk.StringVar(value='kohaku')
-        self.backend_combo = ttk.Combobox(body, textvariable=self.backend, state='readonly', values=('kohaku', 'sd-scripts'))
+        self.backend_combo = ttk.Combobox(body, textvariable=self.backend, state='readonly', values=('kohaku', 'sd-scripts', 'fizgig'))
         self.backend_combo.grid(row=5, column=1, sticky='ew', pady=6)
         ttk.Label(body, text=tr('新規作成ではモデル設定を引き継ぎ、選択したエンジンの初期値で始めます。コピーでは画像フォルダと学習設定も引き継ぎます。再開stateと初期LoRA重みは引き継ぎません。'), style='Hint.TLabel', wraplength=490).grid(row=6, column=0, columnspan=2, sticky='w', pady=8)
         controls = ttk.Frame(self, padding=(24, 12))
@@ -562,6 +564,8 @@ class App(tk.Tk):
         self.notebook = ttk.Notebook(self)
         self.notebook.grid(row=3, column=0, sticky='nsew', padx=24)
         self.pages = {}
+        self.field_boxes = {}
+        self.engine_controls = []
         tabs = [('model', tr('01 モデル')), ('dataset', tr('02 データセット')), ('training', tr('03 学習')), ('memory', tr('04 VRAM・速度')), ('flow', tr('05 Flow 詳細')), ('samples', tr('06 サンプル'))]
         for group, title in tabs:
             page = ScrollPage(self.notebook)
@@ -582,6 +586,7 @@ class App(tk.Tk):
                 ttk.Label(resumebar, text=tr('KohakuではSTEPごとのLoRA保存にstate保存が必要です。'), style='Hint.TLabel').pack(side='left', padx=8)
             elif group == 'memory':
                 presets = ttk.Frame(page.body)
+                self.engine_controls.append(presets)
                 presets.grid(row=0, column=0, columnspan=3, sticky='ew', pady=(0, 12))
                 ttk.Button(presets, text=tr('キャラ高速 (12GB)'), command=lambda: self.apply_fast_character_preset(False)).pack(side='left', padx=4)
                 ttk.Button(presets, text=tr('キャラ高速 512 (12GB)'), command=lambda: self.apply_fast_character_preset(True)).pack(side='left', padx=4)
@@ -601,7 +606,7 @@ class App(tk.Tk):
                     ('最適化の詳細', None, (
                         ('training', 'optimizer_type lr_warmup_steps kohaku_lr_min_ratio '
                          'lr_scheduler_num_cycles lr_scheduler_power gradient_accumulation_steps '
-                         'max_grad_norm kohaku_ema seed'),
+                         'max_grad_norm kohaku_ema fizgig_ema seed'),
                     )),
                     ('DiT・LoRA 詳細', None, (
                         ('training', 'lokr_factor'),
@@ -618,6 +623,7 @@ class App(tk.Tk):
                     row += 1
                     if controls is not None:
                         controls.grid(row=row, column=0, columnspan=3, sticky='ew', pady=(0, 8))
+                        self.engine_controls.append(controls)
                         row += 1
                     for field_group, names in fields:
                         for key in names.split():
@@ -640,6 +646,9 @@ class App(tk.Tk):
         self.variables[('memory', 'kohaku_tune')].trace_add('write', lambda *args: self.sync_kohaku_target())
         self.variables[('training', 'network_algo')].trace_add('write', lambda *args: self.sync_network_algo())
         self.variables[('training', 'lr_scheduler')].trace_add('write', lambda *args: self.sync_scheduler())
+        self.variables[('memory', 'backend')].trace_add('write', lambda *args: self.sync_engine_fields())
+        self.variables[('memory', 'fizgig_precision')].trace_add('write', lambda *args: self.update_summary())
+        self.sync_engine_fields()
         self.build_monitor()
         timingbar = ttk.Frame(self, padding=(24, 8, 24, 0))
         timingbar.grid(row=4, column=0, sticky='ew')
@@ -665,6 +674,7 @@ class App(tk.Tk):
         box = ttk.Frame(parent)
         box.grid(row=row, column=0, columnspan=3, sticky='ew', pady=6)
         box.columnconfigure(1, weight=1)
+        self.field_boxes[(group, key)] = box
         ttk.Label(box, text=label, width=31).grid(row=0, column=0, sticky='nw', pady=5)
         if choices == 'multiline':
             widget = tk.Text(box, height=4, wrap='word', font=('Consolas', 10), bg='#ffffff', fg='#3f3021',
@@ -849,6 +859,20 @@ class App(tk.Tk):
             result['subsets'].append({'image_dir': path.get().strip(), 'num_repeats': count, 'class_tokens': tokens.get()})
         return result
 
+    def sync_engine_fields(self):
+        engine = self.variables[('memory', 'backend')].get()
+        fizgig = engine == 'fizgig'
+        for (group, key), box in self.field_boxes.items():
+            visible = key in fizgig_backend.VISIBLE[group].split() if fizgig else not key.startswith('fizgig_')
+            (box.grid if visible else box.grid_remove)()
+        for control in self.engine_controls:
+            (control.grid_remove if fizgig else control.grid)()
+        self.field_widgets[('training', 'network_algo')].configure(
+            values=('LoRA', 'LoKr') if fizgig else FIELDS['training']['network_algo'][2])
+        self.field_widgets[('training', 'optimizer_type')].configure(values=optimizer_choices(engine))
+        self.update_stop_mode()
+        self.update_summary()
+
     def sync_network_algo(self):
         self.field_widgets[('training', 'lokr_factor')].configure(
             state='normal' if self.variables[('training', 'network_algo')].get() == 'LoKr' else 'disabled')
@@ -958,6 +982,9 @@ class App(tk.Tk):
             messagebox.showerror(tr('プロジェクトを削除できません'), str(exc), parent=self)
 
     def update_summary(self):
+        if self.variables[('memory', 'backend')].get() == 'fizgig':
+            self.memory_summary.set('Fizgig / ' + self.variables[('memory', 'fizgig_precision')].get())
+            return
         if self.variables[('memory', 'backend')].get() == 'kohaku':
             self.memory_summary.set('Kohaku / ' + self.variables[('memory', 'kohaku_memory_profile')].get()
                                     + ' / ' + self.variables[('memory', 'kohaku_base_precision')].get())
@@ -994,6 +1021,10 @@ class App(tk.Tk):
         # Keep the STEP entry editable even at zero or during partial input.
         # Updating its state inside a StringVar trace used to interrupt editing.
         self.field_widgets[('training', 'max_train_steps')].configure(state='normal')
+        if self.variables[('memory', 'backend')].get() == 'fizgig':
+            self.stop_mode.set('epochs')
+            self.field_widgets[('training', 'max_train_epochs')].configure(state='normal')
+            return
         try:
             steps = int(self.variables[('training', 'max_train_steps')].get())
         except ValueError:
@@ -1028,11 +1059,13 @@ class App(tk.Tk):
         body.columnconfigure(1, weight=1)
         ttk.Label(body, text=tr('学習バックエンドを指定'), style='Title.TLabel').grid(row=0, column=0, columnspan=3, sticky='w', pady=(0, 16))
         variables = {key: tk.StringVar(value=value) for key, value in {**ENV_DEFAULTS, **self.env}.items()}
-        for row, (key, label, kind) in enumerate((('python', tr('学習用 Python'), 'file'), ('sd_scripts', tr('sd-scripts フォルダ'), 'dir'), ('kohaku_python', tr('Kohaku用 Python'), 'file'), ('kohaku_source', tr('Kohakuソース'), 'dir')), 1):
+        for row, (key, label, kind) in enumerate((('python', tr('学習用 Python'), 'file'), ('sd_scripts', tr('sd-scripts フォルダ'), 'dir'), ('kohaku_python', tr('Kohaku用 Python'), 'file'), ('kohaku_source', tr('Kohakuソース'), 'dir'),
+                                                  ('fizgig_python', tr('Fizgig用 Python'), 'file'),
+                                                  ('fizgig_source', tr('Fizgigソース'), 'dir')), 1):
             ttk.Label(body, text=label, width=21).grid(row=row, column=0, sticky='w', pady=8)
             ttk.Entry(body, textvariable=variables[key]).grid(row=row, column=1, sticky='ew', pady=8)
             ttk.Button(body, text=tr('参照…'), command=lambda k=key, c=kind: self.browse(variables[k], c)).grid(row=row, column=2, padx=6)
-        ttk.Label(body, text=tr('Python は venv\\Scripts\\python.exe を選択。sd-scripts は moss_image_train_network.py を含む版が必要です。\nGUI 自体は Python 標準ライブラリだけで動きます。学習環境は README に沿って準備してください。'), style='Hint.TLabel', wraplength=700).grid(row=5, column=0, columnspan=3, sticky='w', pady=16)
+        ttk.Label(body, text=tr('Python は venv\\Scripts\\python.exe を選択。sd-scripts は moss_image_train_network.py を含む版が必要です。\nGUI 自体は Python 標準ライブラリだけで動きます。学習環境は README に沿って準備してください。'), style='Hint.TLabel', wraplength=700).grid(row=7, column=0, columnspan=3, sticky='w', pady=16)
         def commit(check=False):
             try:
                 env = {k: v.get().strip() for k, v in variables.items()}
@@ -1051,6 +1084,8 @@ class App(tk.Tk):
     def setup_dialog(self):
         if self.busy:
             return
+        from .installer import FIZGIG_PROFILE, SETUP_FOLDERS, validate_attention_options
+
         dialog = tk.Toplevel(self)
         dialog.title(tr('かんたん導入 — 専用 venv の作成・修復'))
         dialog.geometry(f'850x{min(760, max(480, self.winfo_screenheight() - 100))}')
@@ -1069,8 +1104,9 @@ class App(tk.Tk):
             options = {}
         root = tk.StringVar(value=options.get('root', str(APP_DIR / 'backend')))
         base = tk.StringVar(value=options.get('base_python', ''))
-        engine = tk.StringVar(value=options.get('backend', 'kohaku'))
-        profile = tk.StringVar(value='cu130' if engine.get() == 'kohaku' else options.get('profile', 'cu128'))
+        saved_engine = options.get('backend', 'kohaku')
+        engine = tk.StringVar(value=saved_engine if saved_engine in SETUP_FOLDERS else 'kohaku')
+        profile = tk.StringVar(value=options.get('profile', 'cu128'))
         ttk.Label(body, text=tr('導入先フォルダ'), width=21).grid(row=1, column=0, sticky='w', pady=8)
         ttk.Entry(body, textvariable=root).grid(row=1, column=1, sticky='ew')
         ttk.Button(body, text=tr('参照…'), command=lambda: self.browse(root, 'dir')).grid(row=1, column=2, padx=6)
@@ -1078,14 +1114,18 @@ class App(tk.Tk):
         ttk.Entry(body, textvariable=base).grid(row=2, column=1, sticky='ew')
         ttk.Button(body, text=tr('参照…'), command=lambda: self.browse(base, 'file')).grid(row=2, column=2, padx=6)
         ttk.Label(body, text='PyTorch / CUDA').grid(row=3, column=0, sticky='w', pady=8)
-        ttk.Combobox(body, textvariable=profile, values=['cu128', 'cu124', 'cu130'], state='readonly').grid(row=3, column=1, sticky='w')
+        profiles = ttk.Combobox(body, textvariable=profile, state='readonly')
+        profiles.grid(row=3, column=1, sticky='w')
         ttk.Label(body, text=tr('作成用 Python は空欄で 3.12 / 3.11 を自動検出します。\ncu128: PyTorch 2.8 / CUDA 12.8\u3000cu124: PyTorch 2.6 / CUDA 12.4\n専用環境へ導入します。モデルは別途選択してください。'), style='Hint.TLabel', wraplength=730).grid(row=4, column=0, columnspan=3, sticky='w', pady=8)
         ttk.Label(body, text=tr('学習エンジン')).grid(row=5, column=0, sticky='w', pady=8)
-        selector = ttk.Combobox(body, textvariable=engine, values=['sd-scripts', 'kohaku'], state='readonly')
+        selector = ttk.Combobox(body, textvariable=engine, values=tuple(SETUP_FOLDERS), state='readonly')
         selector.grid(row=5, column=1, sticky='w')
 
-        ttk.Label(body, text=tr('Kohakuは別venvに導入。cu130と対応ドライバ、Visual Studio C++ Build Toolsが必要です。Tritonは両エンジンで自動導入しGPU実行を確認します。'),
+        ttk.Label(body, text=tr('Kohakuは別venvに導入。cu130と対応ドライバ、Visual Studio C++ Build Toolsが必要です。Kohakuとsd-scriptsはTritonのGPU実行を確認します。'),
                   style='Hint.TLabel', wraplength=730).grid(row=6, column=0, columnspan=3, sticky='w', pady=8)
+        fizgig_hint = ttk.Label(body, text=tr('Fizgigは専用venvに導入します。CUDA 13.4対応のNVIDIAドライバが必要です。導入後はプロジェクトの学習エンジンにFizgigを選択してください。'),
+                                style='Hint.TLabel', wraplength=730)
+        fizgig_hint.grid(row=8, column=0, columnspan=3, sticky='w', pady=8)
         optional_xformers = tk.BooleanVar(value=bool(options.get('xformers', False)))
         optional_flash = tk.BooleanVar(value=bool(options.get('flash_wheel', '')))
         flash_wheel = tk.StringVar(value=options.get('flash_wheel', ''))
@@ -1113,10 +1153,21 @@ class App(tk.Tk):
             wheel_enabled = enabled and optional_flash.get()
             for widget in (wheel_entry, wheel_button):
                 widget.configure(state='normal' if wheel_enabled else 'disabled')
+        def sync_engine(*_):
+            selected = engine.get()
+            choices = {'sd-scripts': ('cu128', 'cu124'), 'kohaku': ('cu130',), 'fizgig': (FIZGIG_PROFILE,)}[selected]
+            profiles.configure(values=choices, state='readonly' if len(choices) > 1 else 'disabled')
+            if profile.get() not in choices:
+                saved_profile = options.get('profile')
+                profile.set(saved_profile if saved_profile in choices else choices[0])
+            if selected == 'fizgig':
+                fizgig_hint.grid()
+            else:
+                fizgig_hint.grid_remove()
+            sync_optional()
         optional_flash.trace_add('write', sync_optional)
-        engine.trace_add('write', sync_optional)
-        selector.bind('<<ComboboxSelected>>', lambda _: profile.set('cu130' if engine.get() == 'kohaku' else 'cu128'))
-        sync_optional()
+        engine.trace_add('write', sync_engine)
+        sync_engine()
         def begin():
             if not root.get().strip():
                 messagebox.showerror(tr('導入先'), tr('導入先を指定してください'), parent=dialog)
@@ -1127,7 +1178,6 @@ class App(tk.Tk):
             if engine.get() == 'sd-scripts' and optional_flash.get() and not wheel:
                 messagebox.showerror(tr('設定の確認'), tr('Flash Attentionの対応wheelを指定してください。'), parent=dialog)
                 return
-            from .installer import validate_attention_options
             try:
                 wheel = validate_attention_options(engine.get(), xf_selected, wheel)
             except ValueError as exc:
@@ -1335,7 +1385,7 @@ class App(tk.Tk):
         try:
             project = self.collect()
             errors = validate(project, self.env, files=True)
-            engine = 'Kohaku' if backend(project['settings']) == 'kohaku' else 'sd-scripts'
+            engine = ENGINE_NAMES[backend(project['settings'])]
             result = (tr('次の項目を修正してください:\n\n') + '\n'.join('• ' + e for e in errors)
                       if errors else tr('ファイルパスと設定の整合性: OK\nCUDA / ライブラリは実行環境のチェックで確認できます。'))
             self.show_text(tr('学習前チェック'), tr('学習エンジン: {p0}', p0=engine) + '\n\n' + result)
@@ -1347,7 +1397,15 @@ class App(tk.Tk):
             p = self.collect()
             folder = self.store.directory(p) / 'runs' / tr('<実行ID>')
             text = tr('表示用コマンド（実行時には引数配列で起動）\n') + subprocess.list2cmdline(command(self.env, folder, p['settings']))
-            if backend(p['settings']) == 'kohaku':
+            if backend(p['settings']) == 'fizgig':
+                env = selected_environment(self.env, p['settings'])
+                text += '\n\n' + '\n'.join(
+                    f'# {label}\n{subprocess.list2cmdline(argv)}'
+                    for label, argv in fizgig_backend.commands(env, folder, p['settings']))
+                text += '\n\n# dataset.toml\n' + fizgig_backend.dataset_config(p, folder)
+                if p['settings']['samples']['enabled']:
+                    text += '\n# sample_prompts.txt\n' + fizgig_backend.sample_prompts(p['settings'])
+            elif backend(p['settings']) == 'kohaku':
                 from .kohaku_backend import knobs
                 text += '\n\n# kohaku_train.py\n' + '\n'.join(f'{k} = {v!r}' for k, v in knobs(p, folder).items())
             else:
@@ -1355,7 +1413,7 @@ class App(tk.Tk):
                 text += '\n# dataset.toml\n' + dataset_config(p)
                 if p['settings']['samples']['enabled']:
                     text += '\n# sample_prompts.txt\n' + sample_prompts_text(p['settings'])
-            self.show_text(tr('実行設定のプレビュー'), tr('学習エンジン: {p0}', p0='Kohaku' if backend(p['settings']) == 'kohaku' else 'sd-scripts') + '\n\n' + text)
+            self.show_text(tr('実行設定のプレビュー'), tr('学習エンジン: {p0}', p0=ENGINE_NAMES[backend(p['settings'])]) + '\n\n' + text)
         except (ValueError, OSError) as exc:
             messagebox.showerror(tr('プレビュー'), str(exc), parent=self)
 
@@ -1369,7 +1427,7 @@ class App(tk.Tk):
             if target:
                 folder = Path(target) / ('moss_config_' + datetime.now().strftime('%Y%m%d_%H%M%S') + '_' + uuid4().hex[:6])
                 write_run(p, self.env, folder)
-                self.show_text(tr('設定のエクスポート'), tr('学習エンジン: {p0}', p0='Kohaku' if backend(p['settings']) == 'kohaku' else 'sd-scripts') + '\n\n' + str(folder) + tr('\n\n再度読み込む場合は「読込」で、このフォルダの project_snapshot.json を選んでください。\n\n') + subprocess.list2cmdline(command(self.env, folder, p['settings'])))
+                self.show_text(tr('設定のエクスポート'), tr('学習エンジン: {p0}', p0=ENGINE_NAMES[backend(p['settings'])]) + '\n\n' + str(folder) + tr('\n\n再度読み込む場合は「読込」で、このフォルダの project_snapshot.json を選んでください。\n\n') + subprocess.list2cmdline(command(self.env, folder, p['settings'])))
         except (ValueError, OSError) as exc:
             messagebox.showerror(tr('設定のエクスポート'), str(exc), parent=self)
 
@@ -1397,7 +1455,7 @@ class App(tk.Tk):
             return
         env = selected_environment(self.env, self.probe_settings)
         if not environment_valid(env):
-            messagebox.showerror(tr('実行環境'), tr('学習用 Python と MOSS 対応 sd-scripts を指定してください。'), parent=self)
+            messagebox.showerror(tr('実行環境'), tr('選択した学習エンジンのPythonとソースを「かんたん導入」または「実行環境」で指定してください。'), parent=self)
             return
         self.set_busy(True, tr('環境をチェック中…'))
         self.progress_text.set(tr('実行環境を確認中'))
@@ -1451,12 +1509,13 @@ class App(tk.Tk):
             argv = write_run(p, env, folder)
             self.last_folder = folder
             self.append_log(json.dumps(info, ensure_ascii=False, indent=2) + '\n')
-            if p['settings']['training']['resume']:
+            engine = backend(p['settings'])
+            if engine != 'fizgig' and p['settings']['training']['resume']:
                 resumed = state_info(p['settings']['training']['resume'])
                 self.append_log(tr('再開元: {p0}\n保存 STEP: {p1} / epoch: {p2}\n', p0=resumed['path'], p1=resumed['step'], p2=resumed['epoch']))
                 if not resumed['snapshot']:
                     self.append_log(tr('元設定の snapshot がないため設定差の自動比較はできません。\n'))
-            if (not info.get('triton') or info.get('triton_runtime') is False) and p['settings']['memory']['convrot_int8']:
+            if engine != 'fizgig' and (not info.get('triton') or info.get('triton_runtime') is False) and p['settings']['memory']['convrot_int8']:
                 self.append_log(tr('Triton なし: ConvRot INT8 は bf16 fallback を使用するため速度が低下する場合があります。\n'))
             self.append_log(tr('実行フォルダ: {p0}\n', p0=folder) + subprocess.list2cmdline(argv) + '\n\n')
             self.operation = 'training'

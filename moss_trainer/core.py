@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from .i18n import tr
-from .backends import backend, selected_environment, environment_valid, source_dir
+from .backends import ENGINE_NAMES, backend, selected_environment, environment_valid, source_dir
 
 import copy
 import hashlib
@@ -31,7 +31,7 @@ FIELDS = {
         'moss_max_token_length': ('キャプションの最大トークン数', 4096, None, 'テキストのみの上限。初期値4096。短くすると長い説明が切れます。画像との合計上限は04 VRAMのKohaku設定'),
     },
     'dataset': {
-        'resolution': ('学習解像度', 1024, None, '正方形の基準解像度。16の倍数。12GB VRAMでは768推奨。既存設定は維持し、必要に応じて変更できます'),
+        'resolution': ('学習解像度', 1024, None, '正方形の基準解像度。16の倍数。Fizgig Fastは512、Kohakuの初期値は768です。'),
         'batch_size': ('バッチサイズ', 1, None, 'VRAM 12GB のビデオカード向け開始値は 1'),
         'enable_bucket': ('アスペクト比 bucket', True, None, '縦横比ごとに学習解像度を調整'),
         'bucket_reso_steps': ('Bucket 刻み', 64, None, '16 の倍数'),
@@ -53,8 +53,9 @@ FIELDS = {
         'network_alpha': ('Alpha', 16.0, None, 'Kohakuの初期値16。Rank・Alphaはstate再開時に変更できません'),
         'kohaku_train_target': ('Kohaku: DiT 学習対象', 'attn-mlp', ['ffn-down', 'attn-mlp', 'attn'], 'ffn-down: FFN_downのみ / attn-mlp: Attention＋FFN / attn: Attentionのみ。対象を変更するときは新規学習してください'),
         'learning_rate': ('学習率', 0.0001, None, '固定の最適値ではありません。データセットに応じて調整'),
-        'optimizer_type': ('Optimizer', 'AdamW', ['AdamW', 'AdamW8bit', 'CAME', 'Adafactor'], 'Kohakuの基準値はAdamW8bit。CAMEは追加パッケージが必要。Adafactorはsd-scripts専用'),
+        'optimizer_type': ('Optimizer', 'AdamW', ['AdamW', 'AdamW8bit', 'CAME', 'Adafactor'], 'Fizgigの公式FastはMuonを使用します。Kohakuの初期値はAdamW8bitです。'),
         'weight_decay': ('Weight decay', '0.00005', None, '空欄は各Optimizerの既定値。'),
+        'fizgig_ema': ('Fizgig: EMA decay', 0.98, None, '0で無効。'),
         'kohaku_ema': ('Kohaku: EMA decay', 0.0, None, '0で無効。0より大きく1未満で有効（例: 0.99）。sd-scriptsでは適用されません'),
         'lr_scheduler': ('LR scheduler', 'cosine', ['constant', 'constant_with_warmup', 'cosine', 'cosine_with_restarts', 'linear', 'polynomial'], '新規時はKohakuがcosine、sd-scriptsがconstant。stateからの再開では保存時の設定を使います。'),
         'lr_scheduler_num_cycles': ('Restart周期数', 2, None, 'cosine_with_restarts専用。2は2周期（途中の再スタート1回）。warmupは学習開始時のみ'),
@@ -78,7 +79,10 @@ FIELDS = {
         'resume': ('再開 state フォルダ（任意）', '', 'dir', 'コピー作成時はリセット。通常の新規学習では空欄'),
     },
     'memory': {
-        'backend': ('学習エンジン', 'kohaku', ['sd-scripts', 'kohaku'], 'Kohaku用環境は「かんたん導入」で別途作成。再開stateはエンジン間で共有できません'),
+        'backend': ('学習エンジン', 'kohaku', list(ENGINE_NAMES), '各エンジンの環境は「かんたん導入」で作成します。再開stateはエンジン間で共有できません'),
+        'fizgig_precision': ('Fizgig: モデル精度', 'auto', ['auto', 'bf16', 'int8', 'nf4'], ''),
+        'fizgig_compile': ('Fizgig: Compile Blocks', 'auto', ['auto', 'on', 'outside', 'off'], ''),
+        'fizgig_checkpointing': ('Fizgig: Gradient checkpointing', 'auto', ['auto', 'on'], ''),
         'kohaku_memory_profile': ('Kohaku: メモリ構成', 'ckpt-resident', ['ckpt-ring4-actoff-optstream-gradoff', 'low', 'balanced', 'ckpt-resident', 'speed', 'minimal', 'auto'], 'ckpt-residentが初期値。speedは再計算なし・VRAM使用量増。下のswap・offload・Attentionはsd-scripts用'),
         'kohaku_tune': ('Kohaku: カーネル調整', 'off', ['off', 'table'], 'offは保存済みの選択か既定値を使用。tableは未登録の処理を計測し保存。初回準備が長くなる場合があります'),
         'kohaku_retune_steps': ('Kohaku: 再調整STEP数', 0, None, 'table時のみ有効。最初の何STEPまで再調整するか。比較開始値3、0で学習中の再調整なし'),
@@ -106,6 +110,10 @@ FIELDS = {
         'compile': ('torch.compile', False, None, '追加環境が必要。まず OFF で動作を確認'),
     },
     'flow': {
+        'fizgig_lownoise': ('Fizgig: Clean-end share', '11:7:40:8:3', None, '低ノイズ側の割合。0〜100、またはエポックに応じた指定（例 11:7:40:8:3）。'),
+        'fizgig_sft': ('Fizgig: Attentionのみ学習', False, None, 'MOSS-Image SFTまたはその派生モデル向け。'),
+        'fizgig_masked': ('Fizgig: マスク学習', False, None, '画像と同じフォルダに「画像名-masklabel.png」を置きます。'),
+        'fizgig_background': ('Fizgig: 背景を残す割合', '1', ['1', '0.5', '0.25'], '背景を減らすにはマスク学習・バッチサイズ1が必要です。'),
         'timestep_sampling': ('Timestep sampling', 'sigma', ['sigma', 'uniform', 'sigmoid', 'shift', 'flux_shift', 'truncated_logit_normal'], 'Kohakuの基準値はshift・flow shift 3。sigmaは従来のMOSS方式'),
         'weighting_scheme': ('Weighting scheme', 'logit_normal', ['logit_normal', 'uniform', 'sigma_sqrt', 'cosmap', 'none', 'mode'], ''),
         'logit_mean': ('Logit mean', -1.09, None, ''),
@@ -123,6 +131,7 @@ FIELDS = {
         'module_dropout': ('Module dropout', 0.0, None, ''),
     },
     'samples': {
+        'fizgig_preview_checkpoint': ('Fizgig: プレビュー用DiT（任意）', '', 'file', '学習用DiTと別のモデルで生成する場合に指定します。'),
         'enabled': ('学習中にサンプル画像を生成', False, None, 'VRAM 12GB 向けの初期値は OFF。生成時にも VRAM を使用します'),
         'sample_every_n_epochs': ('何エポックごとに生成（0: 無効）', 0, None, ''),
         'sample_every_n_steps': ('何 steps ごとに生成（0: 無効）', 250, None, ''),
@@ -138,7 +147,12 @@ FIELDS = {
         'prompts': ('プロンプト（1行1件）', 'A photo of a cat sitting by a window, soft natural light, detailed fur.', 'multiline', '学習対象に置き換えてください。改行は \\n と記述。行内の --w / --h / --s / --l / --fs / --d / --n は共通値より優先'),
     },
 }
-ENV_DEFAULTS = {'python': '', 'sd_scripts': '', 'kohaku_python': '', 'kohaku_source': ''}
+ENV_DEFAULTS = {'python': '', 'sd_scripts': '', 'kohaku_python': '', 'kohaku_source': '', 'fizgig_python': '', 'fizgig_source': ''}
+
+
+def optimizer_choices(engine):
+    standard = FIELDS['training']['optimizer_type'][2]
+    return [*standard, 'Muon'] if engine == 'fizgig' else standard
 
 
 def defaults(backend_name='kohaku', *, legacy=False):
@@ -152,6 +166,16 @@ def defaults(backend_name='kohaku', *, legacy=False):
         settings['flow'].update(timestep_sampling='shift', discrete_flow_shift=3.0)
         settings['memory'].update(kohaku_tune='table', kohaku_retune_steps=3,
                                   kohaku_base_precision='fp8_compute')
+    if backend_name == 'fizgig':
+        # MOSS-Image Fast in the pinned Fizgig v9.9.3 family preset.
+        settings['dataset'].update(resolution=512, batch_size=1)
+        settings['memory'].update(backend='fizgig', blocks_to_swap=-1)
+        settings['training'].update(network_dim=16, network_alpha=16.0, learning_rate=1e-4,
+                                    optimizer_type='Muon', lr_scheduler='constant',
+                                    max_train_steps=0, max_train_epochs=70,
+                                    save_every_n_steps=0, save_every_n_epochs=1, lokr_factor=8,
+                                    weight_decay='')
+        settings['samples'].update(sample_every_n_steps=0, sample_every_n_epochs=1, infer_steps=30, cfg=4.0)
     if backend_name == 'sd-scripts':
         # Preserve historical missing-field values only when loading old projects.
         settings['memory']['backend'] = 'sd-scripts'
@@ -332,8 +356,12 @@ class ProjectStore:
         # backend must fall through to the type/choice checks below instead of
         # crashing here or smuggling an unvalidated value into the merged copy.
         memory_group = p['settings'].get('memory')
-        if isinstance(memory_group, dict) and memory_group.get('backend') in ('sd-scripts', 'kohaku'):
-            merged['memory']['backend'] = memory_group['backend']
+        if isinstance(memory_group, dict) and memory_group.get('backend') in tuple(ENGINE_NAMES):
+            name = memory_group['backend']
+            if name == 'fizgig':
+                merged = defaults(name)
+            else:
+                merged['memory']['backend'] = name
         for group, values in p['settings'].items():
             if group not in merged or not isinstance(values, dict):
                 raise ValueError(tr('不明な設定: {p0}', p0=group))
@@ -379,16 +407,23 @@ class ProjectStore:
 def validate(project, env=None, files=False):
     s = project['settings']
     errors = []
+    is_fizgig = backend(s) == 'fizgig'
+    if is_fizgig:
+        from .fizgig_backend import VISIBLE
     def require(condition, message):
         if not condition:
             errors.append(message)
     for group, fields in FIELDS.items():
         for key, (_, default, choices, _) in fields.items():
+            if is_fizgig and key not in VISIBLE[group].split():
+                continue
             value = s[group][key]
             if type(default) in (int, float):
                 require(type(value) in (int, float) and math.isfinite(value), tr('{p0}: 有限の数値が必要です', p0=key))
                 if type(default) is int:
                     require(type(value) is int, tr('{p0}: 整数が必要です', p0=key))
+            if (group, key) == ('training', 'optimizer_type'):
+                choices = optimizer_choices(backend(s))
             if isinstance(choices, list):
                 require(value in choices, tr('{p0}: 選択肢が不正です', p0=key))
     if errors:
@@ -422,12 +457,12 @@ def validate(project, env=None, files=False):
         require(t['max_train_epochs'] > 0, tr('{p0}: 0 より大きい値が必要です', p0='max_train_epochs'))
     if t['lr_scheduler'] == 'cosine_with_restarts':
         require(t['lr_scheduler_num_cycles'] > 0, tr('Restart周期数は1以上にしてください。'))
-        if t['max_train_steps'] > 0:
+        if not is_fizgig and t['max_train_steps'] > 0:
             require(t['max_train_steps'] - t['lr_warmup_steps'] >= t['lr_scheduler_num_cycles'],
                     tr('再スタートにはwarmup後に周期数以上のSTEP数が必要です。'))
     for key in ('max_train_steps', 'lr_warmup_steps', 'save_every_n_steps', 'save_every_n_epochs', 'max_grad_norm', 'seed'):
         require(t[key] >= 0, tr('{p0}: 0 以上にしてください', p0=key))
-    if t['max_train_steps'] > 0 and t['lr_scheduler'] != 'constant':
+    if not is_fizgig and t['max_train_steps'] > 0 and t['lr_scheduler'] != 'constant':
         require(t['lr_warmup_steps'] < t['max_train_steps'],
                 tr('Warmupは総STEP数より小さくしてください。'))
     require(bool(re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]+', t['output_name'])) and t['output_name'] not in ('.', '..') and not t['output_name'].endswith((' ', '.')), tr('出力 LoRA 名に使用できない文字があります'))
@@ -440,10 +475,11 @@ def validate(project, env=None, files=False):
         require(0 <= m['gradient_checkpointing_skip_blocks'] <= 42, tr('Gradient checkpointing skip は 0〜42 にしてください'))
         modes = sum([m['blocks_to_swap'] > 0, m['cpu_offload_checkpointing'], m['unsloth_offload_checkpointing']])
         require(modes <= 1, tr('Block swap / CPU offload / Unsloth はいずれか 1 つだけ選んでください'))
-    require(not (m['cache_latents_to_disk'] and not m['cache_latents']), tr('ディスク Latent キャッシュには Latent キャッシュを ON にしてください'))
-    require(not (m['cache_text_encoder_outputs_to_disk'] and not m['cache_text_encoder_outputs']), tr('ディスク TE キャッシュにはテキスト出力キャッシュを ON にしてください'))
-    require(not (m['cache_latents'] and (d['color_aug'] or d['random_crop'])), tr('Latent キャッシュと色拡張 / ランダムクロップは併用できません'))
-    require(not (m['cache_text_encoder_outputs'] and d['shuffle_caption']), tr('TE キャッシュとキャプションシャッフルは併用できません'))
+    if not is_fizgig:
+        require(not (m['cache_latents_to_disk'] and not m['cache_latents']), tr('ディスク Latent キャッシュには Latent キャッシュを ON にしてください'))
+        require(not (m['cache_text_encoder_outputs_to_disk'] and not m['cache_text_encoder_outputs']), tr('ディスク TE キャッシュにはテキスト出力キャッシュを ON にしてください'))
+        require(not (m['cache_latents'] and (d['color_aug'] or d['random_crop'])), tr('Latent キャッシュと色拡張 / ランダムクロップは併用できません'))
+        require(not (m['cache_text_encoder_outputs'] and d['shuffle_caption']), tr('TE キャッシュとキャプションシャッフルは併用できません'))
     require(m['max_data_loader_n_workers'] >= 0, tr('DataLoader workers は 0 以上にしてください'))
     require(m['num_cpu_threads_per_process'] >= 1, tr('CPU処理スレッド数は1以上の整数にしてください'))
     require(m['kohaku_retune_steps'] >= 0, tr('{p0}: 0 以上にしてください', p0='kohaku_retune_steps'))
@@ -471,7 +507,7 @@ def validate(project, env=None, files=False):
                 errors.append(tr('{p0}: pattern=値 の形式を確認してください', p0=key))
     if s['samples']['enabled']:
         require(any(line.strip() and not line.strip().startswith('#') for line in s['samples']['prompts'].splitlines()), tr('サンプルプロンプトを入力してください'))
-        require(s['samples']['sample_every_n_epochs'] >= 0 and s['samples']['sample_every_n_steps'] >= 0 and (s['samples']['sample_every_n_epochs'] > 0 or s['samples']['sample_every_n_steps'] > 0), tr('サンプル生成間隔を steps または epoch で 1 以上にしてください'))
+        require(is_fizgig or s['samples']['sample_every_n_epochs'] >= 0 and s['samples']['sample_every_n_steps'] >= 0 and (s['samples']['sample_every_n_epochs'] > 0 or s['samples']['sample_every_n_steps'] > 0), tr('サンプル生成間隔を steps または epoch で 1 以上にしてください'))
         layers = s['samples']['sample_uncond_skip_layers']
         require(not layers or all(x.strip().isdigit() and 0 <= int(x) <= 41 for x in layers.split(',')), tr('Skip layers は 0〜41 のカンマ区切りにしてください'))
         # Sample settings are exported only when samples are enabled; do not
@@ -490,9 +526,12 @@ def validate(project, env=None, files=False):
         if files and sub.get('image_dir'):
             path = Path(sub['image_dir'])
             require(path.is_absolute() and path.is_dir(), tr('画像フォルダが存在しません（絶対パス）: {p0}', p0=path))
-            if path.is_dir():
+            if path.is_dir() and not is_fizgig:
                 require(any(p.suffix.lower() in IMAGE_EXTENSIONS for p in path.iterdir() if p.is_file()), tr('画像がありません: {p0}（サブフォルダは自動再帰しません）', p0=path))
-    if backend(s) == 'kohaku':
+    if is_fizgig:
+        from .fizgig_backend import problems
+        errors.extend(problems(project, files))
+    elif backend(s) == 'kohaku':
         from .kohaku_backend import problems
         errors.extend(problems(project))
     if files:
@@ -517,7 +556,7 @@ def validate(project, env=None, files=False):
         for group, key in (('model', 'tokenizer_cache_dir'), ('training', 'resume'), ('training', 'network_weights')):
             value = s[group][key]
             require(not value or (Path(value).is_absolute() and (Path(value).is_file() if key == 'network_weights' else Path(value).is_dir())), tr('{p0}: パスが存在しません（絶対パス）', p0=key))
-    if t['resume']:
+    if t['resume'] and not is_fizgig:
         require(not t['network_weights'], tr('state からの再開と初期 LoRA 重みは同時に指定しないでください'))
         if files:
             info = state_info(t['resume'])
@@ -671,7 +710,7 @@ def training_config(project, run_dir):
               'output_dir': str(run_dir / 'models'), 'logging_dir': str(run_dir / 'tensorboard'),
               'log_with': 'tensorboard', 'dataset_config': str(run_dir / 'dataset.toml')}
     for group in ('model', 'training', 'memory'):
-        config.update({k: v for k, v in s[group].items() if v != ''})
+        config.update({k: v for k, v in s[group].items() if v != '' and not k.startswith('fizgig_')})
     for key in ('backend', 'kohaku_memory_profile', 'kohaku_base_precision', 'kohaku_max_tokens',
                 'kohaku_tune', 'kohaku_retune_steps', 'kohaku_log_every', 'kohaku_metrics_every'):
         config.pop(key, None)
@@ -755,6 +794,9 @@ def sample_prompts_text(settings):
 
 def command(env, run_dir, settings=None):
     env = selected_environment(env, settings or {})
+    if env['backend'] == 'fizgig':
+        from .fizgig_backend import command as fizgig_command
+        return fizgig_command(env, run_dir)
     if env['backend'] == 'kohaku':
         from .kohaku_backend import command as kohaku_command
         return kohaku_command(env, run_dir, settings)
@@ -771,6 +813,26 @@ def command(env, run_dir, settings=None):
 
 def write_run(project, env, run_dir):
     env = selected_environment(env, project['settings'])
+    if env['backend'] == 'fizgig':
+        from . import fizgig_backend
+        errors = validate(project)
+        if errors:
+            raise ValueError('\n'.join(errors))
+        settings = project['settings']
+        folder = Path(run_dir)
+        folder.mkdir(parents=True, exist_ok=False)
+        (folder / 'dataset.toml').write_text(fizgig_backend.dataset_config(project, folder), encoding='utf-8')
+        if settings['samples']['enabled']:
+            (folder / 'sample_prompts.txt').write_text(fizgig_backend.sample_prompts(settings), encoding='utf-8')
+        atomic_json(folder / 'project_snapshot.json', project)
+        atomic_json(folder / 'environment_snapshot.json', env)
+        atomic_json(folder / 'fizgig_commands.json', {
+            'source': str(Path(env['source']).resolve()), 'hf_home': settings['model']['tokenizer_cache_dir'],
+            'stages': fizgig_backend.commands(env, folder, settings),
+        })
+        argv = fizgig_backend.command(env, folder)
+        atomic_json(folder / 'command.json', argv)
+        return argv
     if env['backend'] == 'kohaku':
         from .kohaku_backend import write_configs
         errors = validate(project)
@@ -797,15 +859,22 @@ def write_run(project, env, run_dir):
     return argv
 
 
-def caption_audit(folder, extension='.txt', multiline=True):
-    """Read captions using sd-scripts naming rules; never edit dataset files."""
+def caption_audit(folder, extension='.txt', multiline=True, *, fizgig=False):
+    """Read captions for a dataset without editing its files."""
     if not re.fullmatch(r'\.[A-Za-z0-9]+', extension):
         raise ValueError(tr('キャプション拡張子は .txt の形式で入力してください'))
     result = {key: [] for key in ('images', 'matched', 'readable', 'missing', 'empty', 'encoding_errors', 'read_errors', 'name_hints')}
     folder = Path(folder)
     if not folder.is_dir():
         return result
-    result['images'] = sorted((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS), key=lambda p: p.name.casefold())
+    extensions = IMAGE_EXTENSIONS
+    if fizgig:
+        from .fizgig_backend import IMAGE_EXTENSIONS as fizgig_extensions
+        extensions = fizgig_extensions
+    result['images'] = sorted(
+        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in extensions
+         and not (fizgig and p.stem.lower().endswith('-masklabel'))),
+        key=lambda p: p.name.casefold())
     for image in result['images']:
         base = str(image.with_suffix(''))
         candidates = [Path(base + extension)]
@@ -813,7 +882,7 @@ def caption_audit(folder, extension='.txt', multiline=True):
         # folder names count toward the gate and could resolve the fallback
         # caption to a file outside the dataset folder.
         tokens = image.stem.split('_')
-        if len(tokens) >= 5:
+        if not fizgig and len(tokens) >= 5:
             candidates.append(image.parent / ('_'.join(tokens[:-4]) + extension))
         caption = next((p for p in candidates if p.is_file()), None)
         if caption is None:
@@ -908,6 +977,7 @@ def dataset_audit(project):
     settings = project['settings']
     dataset, training = settings['dataset'], settings['training']
     resolution = dataset['resolution']
+    fizgig = backend(settings) == 'fizgig'
     subsets, total_images, total_presentations = [], 0, 0
     hashes, short_sides = {}, []
     for index, sub in enumerate(project['subsets']):
@@ -919,7 +989,7 @@ def dataset_audit(project):
         if folder is not None and folder.is_dir():
             entry['exists'] = True
             audit = caption_audit(folder, dataset['caption_extension'],
-                                  dataset['enable_multiline_caption'])
+                                  fizgig or dataset['enable_multiline_caption'], fizgig=fizgig)
             entry['images'] = len(audit['images'])
             entry['presentations'] = entry['images'] * sub['num_repeats']
             for image in audit['images']:
@@ -998,6 +1068,7 @@ def _audit_lines(project):
 def dataset_report(project):
     lines, total = [], 0
     ext = project['settings']['dataset']['caption_extension']
+    fizgig = backend(project['settings']) == 'fizgig'
     for sub in project['subsets']:
         folder = Path(sub['image_dir'])
         if not sub['image_dir'].strip():
@@ -1006,7 +1077,8 @@ def dataset_report(project):
         if not folder.is_dir():
             lines.append(tr('画像フォルダが存在しません（絶対パス）: {p0}', p0=folder))
             continue
-        audit = caption_audit(folder, ext, project['settings']['dataset']['enable_multiline_caption'])
+        audit = caption_audit(folder, ext, fizgig or project['settings']['dataset']['enable_multiline_caption'],
+                              fizgig=fizgig)
         images, missing = audit['images'], len(audit['missing'])
         count = len(images) * sub['num_repeats']
         total += count
@@ -1048,6 +1120,7 @@ for m in ('torch','accelerate','safetensors','transformers','bitsandbytes','tens
 if r['torch']:
  import torch
  r['torch_version']=torch.__version__
+ r['cuda_version']=torch.version.cuda
  r['cuda']=torch.cuda.is_available()
  if r['cuda']:
   r['gpu']=torch.cuda.get_device_name(0)
@@ -1065,7 +1138,7 @@ def probe(env):
     if result.returncode:
         raise ValueError(result.stderr[-4000:] or tr('環境チェックに失敗しました'))
     info = json.loads(result.stdout.strip().splitlines()[-1])
-    if info.get('triton') and info.get('cuda'):
+    if env.get('backend') != 'fizgig' and info.get('triton') and info.get('cuda'):
         check = subprocess.run([env['python'], str(Path(__file__).with_name('triton_check.py'))],
                                cwd=source_dir(env), capture_output=True, text=True, encoding='utf-8',
                                errors='replace', timeout=180, creationflags=flags)
@@ -1077,14 +1150,17 @@ def probe(env):
 
 def probe_errors(info, settings):
     required = ['torch', 'accelerate', 'safetensors', 'transformers', 'tensorboard']
-    kohaku = backend(settings) == 'kohaku'
+    engine = backend(settings)
+    kohaku = engine == 'kohaku'
+    if engine == 'fizgig':
+        required = ['torch', 'safetensors', 'transformers']
     if kohaku:
         required = ['torch', 'safetensors', 'transformers', 'kohakumoss', 'kohakuengine', 'triton']
-    if settings['training']['optimizer_type'] == 'AdamW8bit':
+    if settings['training']['optimizer_type'] == 'AdamW8bit' or (engine == 'fizgig' and settings['memory']['fizgig_precision'] == 'nf4'):
         required.append('bitsandbytes')
-    if settings['training']['optimizer_type'] == 'CAME':
+    if engine != 'fizgig' and settings['training']['optimizer_type'] == 'CAME':
         required.append('pytorch_optimizer')
-    if not kohaku and settings['memory']['attn_mode'] != 'torch':
+    if engine == 'sd-scripts' and settings['memory']['attn_mode'] != 'torch':
         required.append({'xformers': 'xformers', 'flash': 'flash_attn'}[settings['memory']['attn_mode']])
     errors = [tr('{p0} が学習用 Python にインストールされていません', p0=m) for m in required if not info.get(m)]
     if not info.get('cuda'):
@@ -1095,7 +1171,7 @@ def probe_errors(info, settings):
         errors.append(tr('Kohaku: TritonのGPU実行テストに失敗しました。「かんたん導入」で修復してください。'))
     if kohaku and settings['memory']['kohaku_base_precision'] == 'fp8_compute' and tuple(info.get('compute_capability', (0, 0))) < (8, 9):
         errors.append(tr('Kohaku: FP8計算にはsm89以降のGPUが必要です。autoまたはint8を選択してください。'))
-    if not kohaku and settings['memory']['convrot_int8_bwd'] == 'int8' and (not info.get('triton') or info.get('triton_runtime') is False):
+    if engine == 'sd-scripts' and settings['memory']['convrot_int8_bwd'] == 'int8' and (not info.get('triton') or info.get('triton_runtime') is False):
         errors.append(tr('INT8 backward には Triton が必要です'))
     return errors
 

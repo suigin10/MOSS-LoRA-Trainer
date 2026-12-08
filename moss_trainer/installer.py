@@ -22,6 +22,10 @@ TORCH_PROFILES = {
 # Match the upstream triton-windows PyTorch compatibility table, not latest.
 TRITON_VERSIONS = {'2.6': '3.2', '2.8': '3.4', '2.13': '3.7'}
 KOHAKU_COMMIT = '0c4737e3b8787a7df0f2d28a2972640a5f8522f6'
+FIZGIG_VERSION = 'v9.9.3'
+FIZGIG_COMMIT = '7aba74db746d0da88d039cc4f104ed8b3f762365'
+FIZGIG_PROFILE = 'cu134'
+SETUP_FOLDERS = {'sd-scripts': 'moss-env', 'kohaku': 'kohaku-env', 'fizgig': 'fizgig-env'}
 XFORMERS_VERSIONS = {'cu128': '0.0.32.post2', 'cu124': '0.0.29.post3'}
 
 
@@ -68,11 +72,18 @@ def register_environment(data_dir, additions):
     return env
 
 
-def run(argv, cwd=None):
-    print('\n> ' + subprocess.list2cmdline([str(x) for x in argv]), flush=True)
+def isolated_environment():
     environment = dict(os.environ, PYTHONNOUSERSITE='1', PIP_CONFIG_FILE=os.devnull)
     for key in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'PIP_TARGET', 'PIP_PREFIX', 'PIP_USER'):
         environment.pop(key, None)
+    return environment
+
+
+def run(argv, cwd=None, *, extra_env=None):
+    print('\n> ' + subprocess.list2cmdline([str(x) for x in argv]), flush=True)
+    environment = isolated_environment()
+    if extra_env:
+        environment.update(extra_env)
     subprocess.run([str(x) for x in argv], cwd=cwd, env=environment, check=True)
 
 
@@ -112,7 +123,7 @@ def extract_source(archive, destination, required=('moss_image_train_network.py'
         # GitHub source archives have exactly one enclosing directory.
         roots = {item.filename.split('/')[0] for item in bundle.infolist() if item.filename}
         if len(roots) != 1:
-            raise ValueError('取得した sd-scripts アーカイブの形式が不正です')
+            raise ValueError('取得したソースアーカイブの形式が不正です')
         for item in bundle.infolist():
             parts = item.filename.replace('\\', '/').split('/')[1:]
             if not parts or not any(parts):
@@ -128,8 +139,9 @@ def extract_source(archive, destination, required=('moss_image_train_network.py'
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with bundle.open(item) as source, target.open('wb') as output:
                     shutil.copyfileobj(source, output)
-    if not all((destination / name).is_file() for name in required):
-        raise ValueError('取得した sd-scripts が MOSS-Image に対応していません')
+    missing = [name for name in required if not (destination / name).is_file()]
+    if missing:
+        raise ValueError('取得したソースに必要なファイルがありません: ' + ', '.join(missing))
 
 
 @contextmanager
@@ -162,11 +174,13 @@ def installation_lock(folder):
 
 def install(root, data_dir, base_python=None, profile='cu128', backend='sd-scripts', *, xformers=False, flash_wheel=''):
     flash_wheel = validate_attention_options(backend, xformers, flash_wheel)
-    if backend not in ('sd-scripts', 'kohaku'):
+    if backend not in SETUP_FOLDERS:
         raise ValueError('Unknown backend: ' + backend)
     if backend == 'kohaku' and profile != 'cu130':
         raise ValueError('Kohaku requires the cu130 profile. Select cu130 in setup.')
-    folder = Path(root).resolve() / ('kohaku-env' if backend == 'kohaku' else 'moss-env')
+    if backend == 'fizgig' and profile != FIZGIG_PROFILE:
+        raise ValueError(f'Fizgig requires the {FIZGIG_PROFILE} profile.')
+    folder = Path(root).resolve() / SETUP_FOLDERS[backend]
     marker = folder / '.moss-studio.json'
     ownership = {'kind': 'MOSSStudioDedicatedBackend', 'schema_version': 1}
     if folder.exists():
@@ -178,6 +192,8 @@ def install(root, data_dir, base_python=None, profile='cu128', backend='sd-scrip
     with installation_lock(folder):
         if backend == 'kohaku':
             return _install_kohaku(folder, data_dir, base_python)
+        if backend == 'fizgig':
+            return _install_fizgig(folder, data_dir, base_python)
         return _install(folder, data_dir, base_python, profile, xformers=xformers, flash_wheel=flash_wheel)
 
 
@@ -313,6 +329,61 @@ def _install_kohaku(folder, data_dir, base_python=None):
         raise
 
 
+def _install_fizgig(folder, data_dir, base_python=None):
+    from .fizgig_backend import SCRIPTS
+
+    folder, data_dir = Path(folder), Path(data_dir)
+    base = resolve_base_python(base_python)
+    record = {'status': 'installing', 'backend': 'fizgig', 'version': FIZGIG_VERSION,
+              'commit': FIZGIG_COMMIT, 'directory': str(folder), 'base_python': base}
+    try:
+        print(f'[1/4] Fizgig {FIZGIG_VERSION}: 公式ソースを確認・取得', flush=True)
+        source = folder / 'Fizgig'
+        marker = source / '.moss-source-complete.json'
+        required = ('requirements.txt', 'uv_install_deps.py', *SCRIPTS,
+                    'LICENSE', 'NOTICE', 'LICENSES/GPL-3.0.txt', 'docs/THIRD_PARTY_NOTICES.md')
+        source_version = {'commit': FIZGIG_COMMIT}
+        if marker.is_file() and json.loads(marker.read_text(encoding='utf-8')) != source_version:
+            raise ValueError('Fizgig source version differs. Choose a new setup directory.')
+        if not marker.is_file() or not all((source / name).is_file() for name in required):
+            archive = folder / 'fizgig-source.zip'
+            download(f'https://codeload.github.com/shootthesound/Fizgig/zip/{FIZGIG_COMMIT}', archive)
+            extract_source(archive, source, required=required)
+            atomic_json(marker, source_version)
+
+        print('[2/4] Fizgig 専用環境に CUDA 版 PyTorch と依存ライブラリを導入', flush=True)
+        venv = source / 'venv'
+        python = venv / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+        if not python.is_file() or not (venv / 'pyvenv.cfg').is_file():
+            run([base, '-m', 'venv', venv])
+        run([python, '-m', 'ensurepip', '--upgrade'])
+        run([python, '-m', 'pip', 'install', '--upgrade', 'uv'])
+        # Use Fizgig's CUDA wheel resolver with uv explicitly targeting this venv.
+        run([python, source / 'uv_install_deps.py', source / 'requirements.txt', venv], cwd=source,
+            extra_env={'VIRTUAL_ENV': str(venv), 'UV_PYTHON': str(python)})
+
+        print('[3/4] 依存関係・CUDA ビルド・学習 CLI を確認', flush=True)
+        run([python, '-m', 'pip', 'check'], cwd=source)
+        run([python, '-c',
+             'import torch; '
+             'assert torch.version.cuda == "13.4", f"Expected CUDA 13.4, got {torch.version.cuda}"; '
+             'print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else '
+             '"WARNING: CUDA GPU unavailable. Check the NVIDIA driver before training.")'], cwd=source)
+        for script in SCRIPTS:
+            run([python, source / script, '--help'], cwd=source)
+
+        print('[4/4] Fizgig を登録', flush=True)
+        atomic_json(folder / 'installation.json', {**record, 'status': 'completed'})
+        atomic_json(data_dir / 'setup_options.json', {'root': str(folder.parent), 'profile': FIZGIG_PROFILE,
+                    'backend': 'fizgig', 'base_python': base_python or ''})
+        registered = register_environment(data_dir, {'fizgig_python': str(python), 'fizgig_source': str(source)})
+        print('導入完了。プロジェクトの学習エンジンにFizgigを選択してください。', flush=True)
+        return registered
+    except BaseException as exc:
+        atomic_json(folder / 'installation.json', {**record, 'status': 'failed', 'error': str(exc)})
+        raise
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
@@ -321,8 +392,8 @@ def main():
     parser.add_argument('--root', required=True)
     parser.add_argument('--data-dir', required=True)
     parser.add_argument('--base-python')
-    parser.add_argument('--profile', choices=[*TORCH_PROFILES, 'cu130'], default='cu128')
-    parser.add_argument('--backend', choices=['sd-scripts', 'kohaku'], default='sd-scripts')
+    parser.add_argument('--profile', choices=[*TORCH_PROFILES, 'cu130', FIZGIG_PROFILE], default='cu128')
+    parser.add_argument('--backend', choices=SETUP_FOLDERS, default='sd-scripts')
     parser.add_argument('--xformers', action='store_true', help='Install a matching binary xFormers wheel (sd-scripts)')
     parser.add_argument('--flash-wheel', default='', help='Local compatible Flash Attention wheel (sd-scripts)')
     args = parser.parse_args()

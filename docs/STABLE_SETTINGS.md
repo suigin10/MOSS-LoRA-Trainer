@@ -1,5 +1,21 @@
 # 設定ガイド / Settings guide
 
+## Fizgig MOSS-Image Fast
+
+| 項目 / Setting | Fizgig v9.9.3（新規初期値） |
+| --- | --- |
+| 解像度 / Resolution | 512×512相当（約0.25 MP） |
+| Adapter / Rank / Alpha | LoRA / 16 / 16（LoKrも選択可） |
+| Optimizer / LR | Muon / 1e-4（固定） |
+| 学習期間 / Epochs | 70 |
+| 保存間隔 / Save interval | 1 epoch |
+| EMA / Clean-end share | 0.98 / 11:7:40:8:3 |
+| Batch / 勾配累積 | 1 / 1 |
+| Precision / Block swap / Compile Blocks | Auto / Auto / Auto |
+| サンプル / Samples | 初期OFF |
+
+元のプリセットとMOSS-Imageのモデル構成は[Fizgig v9.9.3のガイド](https://github.com/shootthesound/Fizgig/blob/v9.9.3/docs/MOSS_IMAGE.md)を参照してください。
+
 ## 学習の開始設定
 
 | 項目 / Setting | Kohaku（新規初期値） | sd-scripts（公式ガイドの設定例） |

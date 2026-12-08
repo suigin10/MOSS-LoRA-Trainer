@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from moss_trainer.installer import download, extract_source, install, resolve_base_python, run, install_attention, validate_attention_options
+from moss_trainer.installer import FIZGIG_COMMIT, download, extract_source, install, resolve_base_python, run, install_attention, validate_attention_options
 
 
 class InstallerTests(unittest.TestCase):
@@ -101,6 +101,48 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(json.loads((self.data / 'environment.json').read_text()), self.old)
         record = next((self.root / 'backend').glob('*/installation.json'))
         self.assertEqual(json.loads(record.read_text())['status'], 'failed')
+
+    def test_fizgig_setup_repair_and_failed_verification(self):
+        root = self.root / 'backend'
+        source = root / 'fizgig-env' / 'Fizgig'
+        venv = source / 'venv'
+        python = venv / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+        def fake_archive(url, target):
+            self.assertTrue(url.endswith('/zip/' + FIZGIG_COMMIT))
+            with ZipFile(target, 'w') as bundle:
+                for name in ('requirements.txt', 'uv_install_deps.py', 'src/fizgig/families/cache.py', 'src/fizgig/families/train.py',
+                             'LICENSE', 'NOTICE', 'LICENSES/GPL-3.0.txt', 'docs/THIRD_PARTY_NOTICES.md'):
+                    bundle.writestr('Fizgig-pinned/' + name, name)
+
+        def fake_run(argv, **kwargs):
+            if argv[1:3] == ['-m', 'venv']:
+                self.assertEqual(argv[3], venv)
+                python.parent.mkdir(parents=True)
+                python.touch()
+                (venv / 'pyvenv.cfg').touch()
+
+        with patch('moss_trainer.installer.resolve_base_python', return_value=sys.executable), \
+             patch('moss_trainer.installer.download', side_effect=fake_archive) as downloads, \
+             patch('moss_trainer.installer.run', side_effect=fake_run) as steps:
+            registered = install(root, self.data, backend='fizgig', profile='cu134')
+            self.assertEqual(registered, {**self.old, 'fizgig_python': str(python), 'fizgig_source': str(source)})
+            self.assertEqual((source / 'NOTICE').read_text(), 'NOTICE')
+            self.assertEqual(json.loads((self.data / 'setup_options.json').read_text())['backend'], 'fizgig')
+            dependency_call = next(call for call in steps.call_args_list if source / 'uv_install_deps.py' in call.args[0])
+            self.assertEqual(dependency_call.kwargs['extra_env'], {'VIRTUAL_ENV': str(venv), 'UV_PYTHON': str(python)})
+            self.assertEqual(install(root, self.data, backend='fizgig', profile='cu134'), registered)
+            self.assertEqual(downloads.call_count, 1)
+            self.assertEqual(sum(call.args[0][1:3] == ['-m', 'venv'] for call in steps.call_args_list), 1)
+
+            def fail_cli(argv, **kwargs):
+                if argv[-1] == '--help':
+                    raise subprocess.CalledProcessError(1, argv)
+
+            steps.side_effect = fail_cli
+            with self.assertRaises(subprocess.CalledProcessError):
+                install(root, self.data, backend='fizgig', profile='cu134')
+        self.assertEqual(json.loads((self.data / 'environment.json').read_text()), registered)
+        self.assertEqual(json.loads((source.parent / 'installation.json').read_text())['status'], 'failed')
 
     def test_failed_cuda_probe_does_not_register_environment(self):
         with patch('moss_trainer.installer.resolve_base_python', return_value=sys.executable), \

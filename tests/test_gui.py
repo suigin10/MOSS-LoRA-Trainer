@@ -575,6 +575,49 @@ class GuiTests(unittest.TestCase):
         self.assertNotIn('--xformers', argv)
         self.assertNotIn('--flash-wheel', argv)
 
+    def test_fizgig_setup_selects_cuda_and_configures_internal_engine(self):
+        source = Path(self.temp.name) / 'Fizgig folder'
+        source.mkdir()
+        python = source / 'python.exe'
+        python.touch()
+        self.app.env.update(fizgig_python=str(python), fizgig_source=str(source))
+        self.app.setup_dialog()
+        dialog = next(w for w in self.app.winfo_children() if isinstance(w, tk.Toplevel))
+
+        def descendants(widget):
+            yield widget
+            for child in widget.winfo_children():
+                yield from descendants(child)
+
+        widgets = list(descendants(dialog))
+        engines = next(w for w in widgets if isinstance(w, ttk.Combobox) and 'fizgig' in w.cget('values'))
+        engines.set('fizgig')
+        profile = next(w for w in widgets if isinstance(w, ttk.Combobox) and 'cu134' in w.cget('values'))
+        self.assertEqual(profile.get(), 'cu134')
+        self.assertTrue(profile.instate(['disabled']))
+        self.assertFalse(any(isinstance(w, ttk.Button) and w.cget('text') == 'Fizgigを開く'
+                             for w in widgets))
+        begin = next(w for w in widgets if isinstance(w, ttk.Button) and w.cget('text') == '導入・確認・修復を開始')
+        with patch.object(self.app, 'start_setup') as setup:
+            begin.invoke()
+        self.assertEqual(setup.call_args.args[2:], ('cu134', 'fizgig'))
+
+        project = self.app.store.create('Fizgig internal', backend_name='fizgig')
+        self.app.load_project(project)
+        settings = self.app.collect()['settings']
+        self.assertEqual(settings['memory']['backend'], 'fizgig')
+        self.assertEqual(settings['dataset']['resolution'], 512)
+        self.assertEqual(settings['training']['max_train_epochs'], 70)
+        optimizer = self.app.field_widgets[('training', 'optimizer_type')]
+        self.assertEqual(optimizer.get(), 'Muon')
+        self.assertIn('Muon', optimizer.cget('values'))
+        self.assertEqual(self.app.field_boxes[('training', 'max_train_steps')].winfo_manager(), '')
+        self.assertEqual(self.app.field_boxes[('training', 'max_train_epochs')].winfo_manager(), 'grid')
+        self.assertEqual(self.app.field_boxes[('flow', 'fizgig_lownoise')].winfo_manager(), 'grid')
+        self.app.variables[('memory', 'backend')].set('kohaku')
+        self.assertEqual(self.app.field_boxes[('flow', 'fizgig_lownoise')].winfo_manager(), '')
+        self.assertNotIn('Muon', optimizer.cget('values'))
+
     def test_installer_launch_and_success_register_new_paths(self):
         original = dict(self.app.env)
         with patch.object(self.app.runner, 'start') as runner:

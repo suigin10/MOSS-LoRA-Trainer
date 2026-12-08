@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 0.4.0 — 2026-12-08
+
+- 同じ画面でMOSS-Image LoRA・LoKrを設定・実行できる学習エンジンとしてFizgig v9.9.3を追加。かんたん導入は専用のCUDA 13.4環境を登録します。
+- 新規Fizgigプロジェクトは公式MOSS-Image Fastの学習設定を採用。512×512相当、Rank／Alpha 16、Muon、固定LR 1e-4、70エポック、EMA 0.98を初期値にしました。
+- キャッシュと学習のログ、エポック単位の出力とFizgig stateからの再開、サンプル生成、Fizgig固有の設定を追加しました。保存済みプロジェクトは保存した設定で開きます。
+
 ## 0.3.0 — 2026-12-08
 
 - 「04 VRAM」に「キャラ高速 (12GB)」プリセットを追加（core: apply_fast_character_preset）。Kohaku実績値（768px・LoRA 16/16・attn-mlp・AdamW8bit・LR 1e-4・Weight decay 5e-5・cosine・warmup 0・下限10%・shift 3・fp8_compute・ckpt-resident・ConvRot INT8）を土台に、上限10000→6500 STEP、250 STEP保存、サンプル500 STEPごと768px、ログ／メトリクス間隔10、Block swap 0（sd-scripts向け。INT8時のVRAM見積に基づく。要実機確認）。

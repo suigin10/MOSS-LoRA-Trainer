@@ -1,13 +1,13 @@
-# MOSS LoRA Trainer with Kohaku v0.2.7
+# MOSS LoRA Trainer with Kohaku
 
 The app reopens the last selected project on startup. If it no longer exists, a new project is created with default settings.
 
-Windows GUI for MOSS-Image LoRA training with Kohaku and sd-scripts. New projects use Kohaku. Saved projects keep their engine and settings.
+Windows GUI for MOSS-Image LoRA training with Kohaku, sd-scripts and Fizgig. Kohaku is preselected when creating a project. Saved projects keep their engine and settings.
 
 ## Install and update
 
 1. Extract the [latest release ZIP](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) and run **Start MOSS LoRA Trainer.bat** with 64-bit Python 3.12. Choose **English** in the header.
-2. Use **Easy setup** to create or repair a dedicated backend: sd-scripts uses cu128 / PyTorch 2.8 or cu124 / 2.6; Kohaku uses cu130 / 2.13. Kohaku also needs a compatible NVIDIA driver and Visual Studio C++ Build Tools.
+2. Use **Easy setup** to create or repair a dedicated backend: sd-scripts uses cu128 / PyTorch 2.8 or cu124 / 2.6, Kohaku uses cu130 / 2.13, and Fizgig v9.9.3 needs a CUDA 13.4-compatible NVIDIA driver. Kohaku also needs a compatible NVIDIA driver and Visual Studio C++ Build Tools.
 3. Select the engine in **04 VRAM / Speed**. Setup preserves unrelated Python environments. Triton is paired with PyTorch and verified with a small GPU kernel.
 4. In **01 Model**, select the MOSS-Image DiT, Qwen3.5-9B encoder and FLUX.2 VAE. For sharded models, select the first shard. W4A8 GPTQ Qwen is unsupported. See the [settings guide](STABLE_SETTINGS.md) for download links.
 5. Add image folders in **02 Dataset**, review settings and run the preflight check before training.
@@ -20,12 +20,18 @@ Choose the engine in **Add / Copy** when creating a fresh project. Kohaku is pre
 
 - **Kohaku:** LoRA, attn-mlp, rank/alpha 16/16, AdamW8bit, LR 0.0001, weight decay 0.00005, cosine with no warmup and a 10% LR floor, **10000-step limit, saving every 250 steps, retaining all resume checkpoints**. Resolution **768 (recommended for 12 GB VRAM)**. Try 512 for faster training on anime-style datasets. Samples use 30 inference steps and run every 500 training steps. Other defaults include batch 1, caption dropout 0, EMA disabled, shift sampling with flow shift 3.0 and sigmoid scale 1.0, no excluded modules. Base precision **fp8_compute requires sm89+** (e.g. RTX 40 / 50 series); select **auto** on unsupported GPUs. FP8_DGRAD remains internally fixed at 16bit.
 - **sd-scripts:** follows the bundled official MOSS guide example: rank/alpha 16/1, AdamW8bit, LR 0.0001, constant LR, 10 epochs, saving each epoch, resolution 1024, truncated_logit_normal sampling with mean -1.09, std 0.95 and shift 1.0. No default training exclusion or EMA. These are starting values, not a universal optimum.
-- **Target filtering:** both engines accept one full-match regular expression per line. Includes override exclusions within the selected target. For example, `layers[.]22[.].*` excludes block 22. This is separate from unconditional skip layers used for sample generation.
-- **Memory:** adjust quantization, swapping and batch fields directly. Capacity presets and the Character LoKr button have been removed. The settings guide remains available. Training samples and compilation start OFF.
+- **Fizgig:** MOSS-Image Fast defaults use 512×512-equivalent resolution, batch size 1, LoRA rank/alpha 16/16, Muon, fixed LR 1e-4, 70 epochs, a checkpoint each epoch and EMA 0.98. Precision and block swap are automatic. Samples are off by default. Fizgig supports LoRA and LoKr.
+
+- **Target filtering:** Kohaku and sd-scripts accept one full-match regular expression per line. Includes override exclusions within the selected target. For example, `layers[.]22[.].*` excludes block 22. This is separate from unconditional skip layers used for sample generation.
+- **Memory:** adjust precision, block swap and batch size for the selected engine. The Fast Character presets on the VRAM page apply to Kohaku and sd-scripts.
 
 Switching an existing project's engine preserves its values. Updating the app does not overwrite saved projects.
 
 Start a new run when changing target, optimizer, scheduler, cycle count or timestep settings. Saved projects retain their original values, including older cosine LR floors of 0.
+
+## Training with Fizgig
+
+Choose Fizgig in Add / Copy for a new project, or in 04 VRAM / Speed for an existing project. Set the DiT, text encoder and VAE, then add the image folders and start training. The Run / Logs tab shows both cache stages and training. The run folder contains an **output** subfolder for LoRAs and states. Set **Resume state folder** to a Fizgig MOSS-Image state and set the total epochs above the saved epoch to continue training. When samples are enabled, set an epoch interval.
 
 ## Projects, captions and settings
 
@@ -75,7 +81,7 @@ The pinned PyTorch is preserved. Installation checks bf16 GPU forward and backwa
 
 In **03 Training**, choose **LoRA**, **LoKr**, or **LoHa** with either engine. LoRA remains the default. LoKr factor defaults to -1 (automatic); positive integers such as 8 select a factor. Equal rank does not imply equal parameter count across types. Clear the resume state before changing type or factor. Older sd-scripts checkouts without MOSS LoHa/LoKr support require a new environment in another folder using Easy setup.
 
-Schedulers: constant (sd-scripts default), constant_with_warmup, cosine (Kohaku default), cosine_with_restarts, linear, and polynomial. Polynomial power defaults to 1 (linear decay); larger values decay faster initially. Polynomial ends at zero in both engines. Power is ignored for other schedulers. Keep scheduler settings unchanged when resuming state.
+Schedulers: constant (sd-scripts default), constant_with_warmup, cosine (Kohaku default), cosine_with_restarts, linear, and polynomial. Polynomial power defaults to 1 (linear decay); larger values decay faster initially. For Kohaku and sd-scripts, polynomial ends at zero. Power is ignored for other schedulers. Keep scheduler settings unchanged when resuming state.
 
 Kohaku exports both ComfyUI and LyCORIS formats; the inference application must support the selected type. With LoHa/LoKr and Attention targets, fused QKV exports may include dense differences and be larger.
 

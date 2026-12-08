@@ -1,9 +1,9 @@
 # MOSS LoRA Trainer with Kohaku
 
 **MOSS-ImageのLoRAを作成する、Windows向け学習GUI。**
-Kohaku / sd-scriptsの導入から、データセット設定・学習・追加学習・LoRA出力まで操作できます。
+Kohaku・sd-scripts・Fizgigの導入から、データセット設定、学習、再開、LoRAの書き出しまで、同じ画面で操作できます。
 
-[最新版 v0.3.0 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
+[最新版 v0.4.0 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
 
 <img src="docs/images/amber-ui.png" alt="琥珀色UIの学習設定画面" width="800">
 
@@ -20,13 +20,28 @@ Kohakuには対応するNVIDIAドライバとVisual Studio Build ToolsのC++ワ�
 
 GUIはPython標準のtkinterで動作します。学習用パッケージとTritonは専用環境へ導入します。学習エンジンとモデル本体はZIPに含みません。
 
+### Fizgigを導入する
+
+「かんたん導入」で `fizgig` を選び、「導入・確認・修復を開始」を押します。Fizgig v9.9.3とWindows NVIDIA向けの依存ライブラリを `fizgig-env` に導入します。学習にはCUDA 13.4対応のNVIDIAドライバが必要です。導入後、「新規 / コピー」で学習エンジンに `fizgig` を選んでプロジェクトを作成します。既存プロジェクトでは「04 VRAM・速度」の学習エンジンで切り替えられます。導入済みの専用環境はそのまま使えます。別の場所にある環境は「実行環境」でFizgig用Pythonとソースを指定します。
+
+「01 モデル」でDiT・Qwen3.5-9B・VAEを設定し、「02 データセット」で画像フォルダを追加します。学習方式はLoRA・LoKr、学習期間と保存間隔はエポック単位です。「▶ 学習を開始」でLatentキャッシュ、テキストキャッシュ、学習の順に実行します。「ログ」で進捗を確認でき、LoRAとstateは実行フォルダ内の `output` に保存されます。再開するときは「03 学習」の再開stateにFizgigのstateフォルダを指定します。
+
+新規Fizgigプロジェクトの学習初期値は、Fizgig v9.9.3のMOSS-Image Fastに合わせています。512×512相当（約0.25 MP）、Rank／Alpha 16、Muon、固定学習率1e-4、70エポック、毎エポック保存、EMA 0.98です。精度とブロックスワップは自動で、サンプル生成は初期状態ではOFFです。保存済みのプロジェクトは保存時の学習設定を読み込みます。
+
+MOSS-Image SFTでAttentionのみを学習する設定、Clean-end share、マスク学習、背景の削減は「05 Flow 詳細」にあります。サンプルの生成設定と任意のプレビュー用DiTは「06 サンプル」にあります。
+
 ## 主な機能
 
-- **2つの学習エンジン：** 新規プロジェクトはKohaku。sd-scriptsも選択できます。
+- **学習エンジン** 新規プロジェクトはKohaku、sd-scripts、Fizgigから選べます。
 - **プロジェクト管理：** 設定の保存・コピー・読み込みに対応。起動時は最後のプロジェクトを復元し、見つからなければデフォルトで新規作成します。
 - **学習と追加学習：** キャッシュ準備、stateからの再開、ログ・進捗・VRAM表示、サンプル生成に対応します。
-- **学習方式：** LoRA / LoKr / LoHaを選択可能。cosine・再スタート付きcosine・polynomialなどのSchedulerに対応します。
+- **学習方式：** Kohakuとsd-scriptsはLoRA・LoKr・LoHa、FizgigはLoRA・LoKrに対応します。cosine・再スタート付きcosine・polynomialなどのSchedulerに対応します。
 - **LoRA出力：** KohakuはComfyUI形式・LyCORIS形式で保存。GUIの表示言語は日本語／英語を切り替えられます。
+
+## v0.4.0の更新内容（2026-12-08）
+
+- Fizgig v9.9.3を学習エンジンとして統合しました。モデルとデータセットの設定、キャッシュ作成、学習、進捗確認を既存の画面で操作できます。
+- 新規Fizgigプロジェクトは公式MOSS-Image Fastに沿った初期値で始まります。詳しくは[設定ガイド](docs/STABLE_SETTINGS.md#fizgig-moss-image-fast)と[リリースノート](docs/releases/v0.4.0.md)を参照してください。
 
 ## v0.3.0の更新内容（2026-12-08）
 

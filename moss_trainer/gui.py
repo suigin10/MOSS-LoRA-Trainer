@@ -22,6 +22,7 @@ from .icons import load as load_icons, decorate as decorate_icons
 from .core import (FIELDS, ENV_DEFAULTS, ProjectStore, Runner, atomic_json,
                    command, dataset_config, dataset_report, defaults, dump_toml, probe,
                    probe_errors, sample_prompts_text, state_info, discover_states,
+                   apply_fast_character_preset,
                    resume_differences, training_config, validate, write_run)
 from .progress import TrainingProgress, duration
 from .telemetry import GpuMonitor
@@ -582,6 +583,8 @@ class App(tk.Tk):
             elif group == 'memory':
                 presets = ttk.Frame(page.body)
                 presets.grid(row=0, column=0, columnspan=3, sticky='ew', pady=(0, 12))
+                ttk.Button(presets, text=tr('キャラ高速 (12GB)'), command=lambda: self.apply_fast_character_preset(False)).pack(side='left', padx=4)
+                ttk.Button(presets, text=tr('キャラ高速 512 (12GB)'), command=lambda: self.apply_fast_character_preset(True)).pack(side='left', padx=4)
                 ttk.Button(presets, text=tr('設定ガイド'), command=self.show_settings_guide).pack(side='right', padx=4)
                 row = 1
             if group == 'training':
@@ -1287,6 +1290,22 @@ class App(tk.Tk):
             self.log.delete('1.0', f'{lines - 5000}.0')
         self.log.see('end')
         self.log.configure(state='disabled')
+
+    def apply_fast_character_preset(self, fast_resolution=False):
+        try:
+            p = self.collect()
+            updates = apply_fast_character_preset(p['settings'], fast_resolution=fast_resolution)
+            for group, values in updates.items():
+                for key, value in values.items():
+                    if (group, key) in self.variables:
+                        self.variables[(group, key)].set(alpha_text(value) if key == 'network_alpha' else value)
+                    if (group, key) in self.texts:
+                        widget = self.texts[(group, key)]
+                        widget.delete('1.0', 'end')
+                        widget.insert('1.0', value)
+            self.status.set(tr('キャラ高速プリセットを適用しました。6500 STEP・250 STEP保存です。モデルと画像フォルダ、学習エンジンは変更していません。'))
+        except (ValueError, tk.TclError) as exc:
+            messagebox.showerror(tr('キャラ高速 (12GB)'), str(exc), parent=self)
 
     def show_settings_guide(self):
         path = APP_DIR / 'docs' / 'STABLE_SETTINGS.md'

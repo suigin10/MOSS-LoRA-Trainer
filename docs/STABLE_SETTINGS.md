@@ -51,7 +51,7 @@ Choose the engine in the new-project dialog to apply its defaults. Switching an 
 
 - 新規Kohakuはfp8_compute（sm89以降）が初期値です。非対応GPUはautoへ変更してください。autoはモデルの保存精度を使います。12GBではINT8のDiT・Qwenファイルを指定してください。FP8_DGRADは内部で16bit固定です。
 - KohakuでVRAMが不足する場合は、メモリ構成をckpt-ring4-actoff-optstream-gradoffへ変更します。
-- 容量別プリセットのボタンは廃止しました。量子化・swap・batchは必要に応じて個別に調整してください。
+- 容量別プリセットのボタンは廃止しました。量子化・swap・batchは必要に応じて個別に調整してください（v0.3.0で追加したキャラ高速プリセットは末尾の節を参照）。
 
 ## LoRA / LoKr / LoHa
 
@@ -170,3 +170,9 @@ Tokenizer欄は通常空欄で構いません。QwenのW4A8 GPTQ形式は非対�
 SFT版を使う場合はDiTを [INT8 SFT](https://huggingface.co/Comfy-Org/MOSS-Image/blob/main/diffusion_models/moss_image_sft_int8_convrot.safetensors) または [bf16 SFT](https://huggingface.co/Comfy-Org/MOSS-Image/blob/main/diffusion_models/moss_image_sft_bf16.safetensors) に変更します。
 
 Kohakuの新規プロジェクトではstateを全保持します。ディスク容量を節約する場合は「state は最新の1つだけ保持」をONにします。
+
+## キャラ高速プリセット（v0.3.0、12GB向け）
+
+「04 VRAM」の「キャラ高速 (12GB)」で適用します。単体キャラ・60〜90枚前後を想定し、Kohakuの新規初期値（実績値）を土台に、上限を10000→6500 STEPへ短縮します（確立済みLoRAのピーク約6000、4500でも近接した実測に基づく）。250 STEP保存、サンプル500 STEPごと・768px・30 steps、ログ／メトリクス間隔10、Block swap 0（sd-scripts用。Kohakuでは不使用）も設定します。モデルパス・サブセット・学習エンジン・サンプルプロンプトは変更しません。
+
+「キャラ高速 512 (12GB)」は解像度を512pxにする版です。1 STEPの画像トークンは約44%になりますが、512pxと768pxの品質差は実機未検証です。MOSSの過学習は線・色の変化ではなく未学習ポーズへの汎化低下として現れるため、サンプルには学習にないポーズ・構図のプロンプトを1行入れておくと判定しやすくなります。

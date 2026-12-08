@@ -426,7 +426,6 @@
   "総Epoch上限は保存済みEpoch以上で指定してください": "The total epoch limit must be at least the saved epoch.",
   "総上限は1以上で指定してください": "The total limit must be at least 1.",
   "総上限を増やすと最終stateからも追加学習できます。例: 保存1500 STEP → 総上限3000 STEP。追加分は1500 STEPです。": "Increase the total limit to train further from a final state. Example: saved step 1500 -> total 3000 means 1500 additional steps.",
-  "＋ 新規 / コピー": "+ New / Copy",
   "最終stateの追加学習では総Epoch上限を保存済みEpochより大きくしてください": "To extend a final state, set the total epoch limit above the saved epoch.",
   "中断時・最終保存のstateを日時順に表示します。総上限を編集して追加学習できます。": "Lists interrupted and final state saves by date. Edit the total limit to extend training.",
   "stateから再開・追加学習…": "Resume / extend from state…",
@@ -606,5 +605,9 @@
   "Kohakuの基準値はshift・flow shift 3。sigmaは従来のMOSS方式": "Kohaku baseline: shift with flow shift 3. sigma uses the original MOSS method.",
   "KohakuではSTEPごとのLoRA保存にstate保存が必要です。": "Kohaku requires state saving for periodic LoRA checkpoints.",
   "正方形の基準解像度。16の倍数。12GB VRAMでは768推奨。既存設定は維持し、必要に応じて変更できます": "Square reference resolution, a multiple of 16. 768 is recommended for 12 GB VRAM. Saved settings are preserved and remain editable.",
-  "Kohaku新規はfp8_compute（sm89以降）。非対応GPUはautoへ。autoはモデルの保存精度。既存設定は維持": "New Kohaku projects use fp8_compute (sm89+). Select auto on unsupported GPUs. auto uses stored model precision. Saved settings are preserved."
+  "Kohaku新規はfp8_compute（sm89以降）。非対応GPUはautoへ。autoはモデルの保存精度。既存設定は維持": "New Kohaku projects use fp8_compute (sm89+). Select auto on unsupported GPUs. auto uses stored model precision. Saved settings are preserved.",
+  "キャラ高速 (12GB)": "Fast Character (12GB)",
+  "キャラ高速 512 (12GB)": "Fast Character 512 (12GB)",
+  "キャラ高速プリセットを適用しました。1800 STEP・100 STEP保存・Checkpointing省略4ブロックです。モデルと画像フォルダは変更していません。": "Applied the Fast Character preset: 1800 steps, save every 100 steps, 4 checkpointing-skip blocks. Model and image folders were not changed.",
+  "キャラ高速プリセットを適用しました。6500 STEP・250 STEP保存です。モデルと画像フォルダ、学習エンジンは変更していません。": "Applied the Fast Character preset: 6500 steps, save every 250 steps. Model, image folders and training engine were not changed."
 }

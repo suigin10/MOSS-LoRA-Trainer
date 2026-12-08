@@ -183,6 +183,62 @@ def apply_preset(settings, preset):
     m['kohaku_memory_profile'] = 'ckpt-resident'
 
 
+def apply_fast_character_preset(settings, *, fast_resolution=False):
+    """Fast single-character preset for Kohaku on a 12GB GPU (~60-90 images).
+
+    Keeps the measured Kohaku values (LoRA 16/16, AdamW8bit 1e-4, 768px,
+    ConvRot INT8) and shortens the run: the step cap moves from 10000 to
+    6500, where the established LoRA peaked (~6000, with 4500 already
+    close), saving every 250 steps so the flat peak is not missed.
+    Samples are enabled every 500 steps so loss of generalisation on
+    unseen poses -- how MOSS overfitting shows up -- can be spotted.
+    Log/metrics output drops to every 10 steps (less console/record
+    overhead; the loss curve gets coarser). Block swap is set to 0:
+    with ConvRot INT8 the sd-scripts side measured about 9GB at 1024px
+    batch 1 (imagelora.dev guide), so at 768px swap transfers should not
+    be needed on 12GB; Kohaku ignores block swap. If VRAM runs out on
+    the sd-scripts backend, raise block swap back towards 16.
+    With fast_resolution=True the training area drops to 512px, which
+    cuts per-step image tokens to about (512/768)^2 = 44% at the same
+    step count; the speed docs already list 512px as the speed choice
+    for anime-style data. Quality at 512px versus 768px is not measured
+    on the user's machine yet, so 768px stays the preset default.
+    Model paths, subsets and the backend choice are left untouched; for
+    sd-scripts projects this preset is applied on top of Kohaku values
+    and the backend should be checked before starting.
+    """
+    resolution = 512 if fast_resolution else 768
+    updates = {
+        'dataset': {'resolution': resolution, 'batch_size': 1,
+                    'enable_bucket': True, 'caption_dropout_rate': 0.0},
+        'training': {'network_algo': 'LoRA', 'network_dim': 16,
+                     'network_alpha': 16.0, 'kohaku_train_target': 'attn-mlp',
+                     'learning_rate': 0.0001, 'optimizer_type': 'AdamW8bit',
+                     'weight_decay': '0.00005', 'lr_scheduler': 'cosine',
+                     'lr_warmup_steps': 0, 'kohaku_lr_min_ratio': 0.1,
+                     'max_train_steps': 6500, 'save_every_n_steps': 250,
+                     'save_every_n_epochs': 0, 'resume': '',
+                     'network_weights': ''},
+        'memory': {'kohaku_memory_profile': 'ckpt-resident',
+                   'kohaku_base_precision': 'fp8_compute',
+                   'kohaku_log_every': 10, 'kohaku_metrics_every': 10,
+                   'convrot_int8': True, 'convrot_int8_text_encoder': True,
+                   'blocks_to_swap': 0, 'gradient_checkpointing': True,
+                   'gradient_checkpointing_skip_blocks': 0,
+                   'cache_latents': True, 'cache_latents_to_disk': True,
+                   'cache_text_encoder_outputs': True,
+                   'cache_text_encoder_outputs_to_disk': True,
+                   'compile': False},
+        'flow': {'timestep_sampling': 'shift', 'discrete_flow_shift': 3.0},
+        'samples': {'enabled': True, 'sample_every_n_steps': 500,
+                    'sample_every_n_epochs': 0, 'width': resolution,
+                    'height': resolution, 'infer_steps': 30},
+    }
+    for group, values in updates.items():
+        settings[group].update(values)
+    return updates
+
+
 def apply_character_lokr_preset(settings):
     updates = {
         'training': {'network_algo': 'LoKr', 'lokr_factor': 8, 'kohaku_train_target': 'attn-mlp',

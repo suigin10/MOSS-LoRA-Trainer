@@ -3,7 +3,7 @@
 **MOSS-ImageのLoRAを作成する、Windows向け学習GUI。**
 Kohaku / sd-scriptsの導入から、データセット設定・学習・追加学習・LoRA出力まで操作できます。
 
-[最新版 v0.2.9 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
+[最新版 v0.3.0 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
 
 <img src="docs/images/amber-ui.png" alt="琥珀色UIの学習設定画面" width="800">
 
@@ -27,6 +27,12 @@ GUIはPython標準のtkinterで動作します。学習用パッケージとTrit
 - **学習と追加学習：** キャッシュ準備、stateからの再開、ログ・進捗・VRAM表示、サンプル生成に対応します。
 - **学習方式：** LoRA / LoKr / LoHaを選択可能。cosine・再スタート付きcosine・polynomialなどのSchedulerに対応します。
 - **LoRA出力：** KohakuはComfyUI形式・LyCORIS形式で保存。GUIの表示言語は日本語／英語を切り替えられます。
+
+## v0.3.0の更新内容（2026-12-08）
+
+- 「04 VRAM」に「キャラ高速 (12GB)」プリセットを追加。単体キャラ・60〜90枚前後のデータセット向けに、Kohakuの実績値（768px・LoRA 16/16・AdamW8bit・LR 1e-4・cosine・shift 3）を土台に、上限を10000→6500 STEP（確立済みLoRAのピーク約6000、4500でも近接）・250 STEP保存とし、サンプルは500 STEPごとに768pxで生成します。ログ／メトリクス間隔は10にし、Block swapは0にします（ConvRot INT8時は1024pxでも約9GBとされ、768pxではswap転送が不要な見込み。sd-scriptsでVRAMが不足する場合は16へ戻してください）。
+- 「キャラ高速 512 (12GB)」も追加。学習解像度を512pxにし、1 STEPあたりの画像トークンを約44%にして同じ6500 STEPを短時間で回す案です。512pxと768pxの品質差は実機未検証のため、既定は768px側です。
+- 新規プロジェクトの初期値そのものは変更していません。時短候補の評価と実測待ち項目は速度設定ガイドにまとめました。
 
 ## v0.2.9の更新内容（2026-11-30）
 

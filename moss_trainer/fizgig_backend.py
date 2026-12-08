@@ -15,12 +15,34 @@ VISIBLE = {
                  'max_train_epochs gradient_accumulation_steps max_grad_norm save_every_n_epochs save_state '
                  'keep_latest_state_only save_state_on_train_end seed resume fizgig_ema'),
     'memory': 'backend blocks_to_swap fizgig_precision fizgig_compile fizgig_checkpointing',
-    'flow': 'fizgig_lownoise fizgig_sft fizgig_masked fizgig_background',
+    'flow': 'fizgig_lownoise fizgig_sft fizgig_face_boost fizgig_masked fizgig_background',
     'samples': ('enabled sample_every_n_epochs sample_at_first width height infer_steps cfg sample_seed '
                 'negative_prompt prompts fizgig_preview_checkpoint'),
 }
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.avif'}
 SCRIPTS = ('src/fizgig/families/cache.py', 'src/fizgig/families/train.py')
+
+
+def training_preset(*, standard=False):
+    from .core import defaults
+
+    settings = defaults('fizgig')
+    keys = {
+        'dataset': ('resolution', 'batch_size'),
+        'training': ('network_algo', 'network_dim', 'network_alpha', 'learning_rate', 'optimizer_type',
+                     'weight_decay', 'lr_scheduler',
+                     'lr_warmup_steps', 'max_train_steps', 'max_train_epochs', 'save_every_n_steps',
+                     'save_every_n_epochs', 'gradient_accumulation_steps', 'max_grad_norm', 'seed', 'fizgig_ema',
+                     'resume', 'network_weights'),
+        'memory': ('fizgig_precision', 'blocks_to_swap', 'fizgig_compile', 'fizgig_checkpointing'),
+        'flow': ('fizgig_lownoise', 'fizgig_sft', 'fizgig_face_boost'),
+    }
+    updates = {group: {key: settings[group][key] for key in names} for group, names in keys.items()}
+    if standard:
+        updates['dataset']['resolution'] = 1024
+        updates['training'].update(network_dim=32, network_alpha=32.0)
+        updates['flow']['fizgig_face_boost'] = True
+    return updates
 
 
 def resume_metadata(folder):
@@ -67,6 +89,8 @@ def problems(project, files=False):
         require(valid, 'Fizgig: Clean-end shareは0〜100の値、または有効なエポック指定を入力してください。')
     require(f['fizgig_background'] == '1' or (f['fizgig_masked'] and d['batch_size'] == 1),
             'Fizgig: 背景の削減にはマスク学習とバッチサイズ1が必要です。')
+    require(not f['fizgig_face_boost'] or d['resolution'] >= 896,
+            'Fizgig: 顔ブーストには基準解像度896以上が必要です。')
     if sample['enabled']:
         require(sample['sample_every_n_epochs'] > 0,
                 'Fizgig: サンプルのエポック間隔を1以上にしてください。')
@@ -150,6 +174,9 @@ def commands(env, run_dir, settings):
         train += ['--family_option', 'lownoise_pct=' + f['fizgig_lownoise'].strip()]
     if f['fizgig_sft']:
         train += ['--family_option', 'lora_sft=1']
+    if f['fizgig_face_boost']:
+        # Match Fizgig v9.9.3's Standard launch settings.
+        options.update(face_weight=9, face_area='head', face_cycle='3:1', face_until='12:600')
     if f['fizgig_masked']:
         train += ['--masked_training']
         options['background_kept'] = f['fizgig_background']

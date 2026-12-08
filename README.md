@@ -3,7 +3,7 @@
 **MOSS-ImageのLoRAを作成する、Windows向け学習GUI。**
 Kohaku・sd-scripts・Fizgigの導入から、データセット設定、学習、再開、LoRAの書き出しまで、同じ画面で操作できます。
 
-[最新版 v0.4.0 をダウンロード](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
+[GitHubの配布ページ](https://github.com/suigin10/MOSS-LoRA-Trainer/releases/latest) · [設定ガイド](docs/STABLE_SETTINGS.md) · [English](docs/QUICK_START.en.md)
 
 <img src="docs/images/amber-ui.png" alt="琥珀色UIの学習設定画面" width="800">
 
@@ -28,6 +28,8 @@ GUIはPython標準のtkinterで動作します。学習用パッケージとTrit
 
 新規Fizgigプロジェクトの学習初期値は、Fizgig v9.9.3のMOSS-Image Fastに合わせています。512×512相当（約0.25 MP）、Rank／Alpha 16、Muon、固定学習率1e-4、70エポック、毎エポック保存、EMA 0.98です。精度とブロックスワップは自動で、サンプル生成は初期状態ではOFFです。保存済みのプロジェクトは保存時の学習設定を読み込みます。
 
+Fizgigを選ぶと「04 VRAM・速度」の **Fizgig Fast**（0.25 MP・Rank 16）と **Fizgig Standard**（1 MP・Rank 32・顔ブーストON）で設定を切り替えられます。顔ブーストは「05 Flow 詳細」で個別に切り替えられます。
+
 MOSS-Image SFTでAttentionのみを学習する設定、Clean-end share、マスク学習、背景の削減は「05 Flow 詳細」にあります。サンプルの生成設定と任意のプレビュー用DiTは「06 サンプル」にあります。
 
 ## 主な機能
@@ -37,6 +39,10 @@ MOSS-Image SFTでAttentionのみを学習する設定、Clean-end share、マス
 - **学習と追加学習：** キャッシュ準備、stateからの再開、ログ・進捗・VRAM表示、サンプル生成に対応します。
 - **学習方式：** Kohakuとsd-scriptsはLoRA・LoKr・LoHa、FizgigはLoRA・LoKrに対応します。cosine・再スタート付きcosine・polynomialなどのSchedulerに対応します。
 - **LoRA出力：** KohakuはComfyUI形式・LyCORIS形式で保存。GUIの表示言語は日本語／英語を切り替えられます。
+
+## v0.4.1の更新内容（2026-12-09）
+
+- Fizgig FastとFizgig Standardのボタンを追加しました。Standardでは顔ブーストを有効にし、Fastに切り替えると解除します。[リリースノート](docs/releases/v0.4.1.md)
 
 ## v0.4.0の更新内容（2026-12-08）
 

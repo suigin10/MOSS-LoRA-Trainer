@@ -112,6 +112,7 @@ FIELDS = {
     'flow': {
         'fizgig_lownoise': ('Fizgig: Clean-end share', '11:7:40:8:3', None, '低ノイズ側の割合。0〜100、またはエポックに応じた指定（例 11:7:40:8:3）。'),
         'fizgig_sft': ('Fizgig: Attentionのみ学習', False, None, 'MOSS-Image SFTまたはその派生モデル向け。'),
+        'fizgig_face_boost': ('Fizgig: 顔ブースト', False, None, '検出した顔と髪を学習序盤に重視します。基準解像度896以上。'),
         'fizgig_masked': ('Fizgig: マスク学習', False, None, '画像と同じフォルダに「画像名-masklabel.png」を置きます。'),
         'fizgig_background': ('Fizgig: 背景を残す割合', '1', ['1', '0.5', '0.25'], '背景を減らすにはマスク学習・バッチサイズ1が必要です。'),
         'timestep_sampling': ('Timestep sampling', 'sigma', ['sigma', 'uniform', 'sigmoid', 'shift', 'flux_shift', 'truncated_logit_normal'], 'Kohakuの基準値はshift・flow shift 3。sigmaは従来のMOSS方式'),

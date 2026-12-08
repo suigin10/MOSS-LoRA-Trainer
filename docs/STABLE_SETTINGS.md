@@ -16,6 +16,14 @@
 
 元のプリセットとMOSS-Imageのモデル構成は[Fizgig v9.9.3のガイド](https://github.com/shootthesound/Fizgig/blob/v9.9.3/docs/MOSS_IMAGE.md)を参照してください。
 
+### Fizgig MOSS-Image Standard
+
+Fizgigを選び、「04 VRAM・速度」で **Fizgig Standard** を押すと、1024×1024相当・Rank／Alpha 32・Muon・固定LR 1e-4・70エポック・EMA 0.98と、精度・ブロックスワップの自動設定を適用します。モデル、データセット、サンプル設定は引き継ぎ、再開の指定は解除します。設定を確認してから保存してください。
+
+「04 VRAM・速度」の **Fizgig Fast** を押すと、512×512相当・Rank／Alpha 16に切り替わり、顔ブーストを解除します。
+
+Standardでは「05 Flow 詳細」の顔ブーストを有効にします。検出した顔と髪の損失を最大9倍に重み付けし、最初の12エポックまたは600 STEPの早い方まで段階的に適用します。基準解像度896以上で使用できます。顔を検出できなかった画像には適用されません。
+
 ## 学習の開始設定
 
 | 項目 / Setting | Kohaku（新規初期値） | sd-scripts（公式ガイドの設定例） |

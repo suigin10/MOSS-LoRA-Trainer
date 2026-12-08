@@ -591,6 +591,16 @@ class App(tk.Tk):
                 ttk.Button(presets, text=tr('キャラ高速 (12GB)'), command=lambda: self.apply_fast_character_preset(False)).pack(side='left', padx=4)
                 ttk.Button(presets, text=tr('キャラ高速 512 (12GB)'), command=lambda: self.apply_fast_character_preset(True)).pack(side='left', padx=4)
                 ttk.Button(presets, text=tr('設定ガイド'), command=self.show_settings_guide).pack(side='right', padx=4)
+                self.fizgig_presets = ttk.Frame(page.body)
+                self.fizgig_presets.grid(row=0, column=0, columnspan=3, sticky='ew', pady=(0, 12))
+                self.fizgig_fast_button = ttk.Button(
+                    self.fizgig_presets, text='Fizgig Fast', command=self.apply_fizgig_preset)
+                self.fizgig_fast_button.pack(side='left', padx=4)
+                self.fizgig_standard_button = ttk.Button(
+                    self.fizgig_presets, text='Fizgig Standard',
+                    command=lambda: self.apply_fizgig_preset(standard=True))
+                self.fizgig_standard_button.pack(side='left', padx=4)
+                ttk.Button(self.fizgig_presets, text=tr('設定ガイド'), command=self.show_settings_guide).pack(side='right', padx=4)
                 row = 1
             if group == 'training':
                 sections = (
@@ -865,6 +875,7 @@ class App(tk.Tk):
         for (group, key), box in self.field_boxes.items():
             visible = key in fizgig_backend.VISIBLE[group].split() if fizgig else not key.startswith('fizgig_')
             (box.grid if visible else box.grid_remove)()
+        (self.fizgig_presets.grid if fizgig else self.fizgig_presets.grid_remove)()
         for control in self.engine_controls:
             (control.grid_remove if fizgig else control.grid)()
         self.field_widgets[('training', 'network_algo')].configure(
@@ -1216,6 +1227,8 @@ class App(tk.Tk):
     def set_busy(self, busy, text):
         self.busy = busy
         self.language_combo.configure(state='disabled' if busy else 'readonly')
+        for button in (self.fizgig_fast_button, self.fizgig_standard_button):
+            button.configure(state='disabled' if busy else 'normal')
         self.start_button.configure(state='disabled' if busy or self.project is None else 'normal')
         self.new_button.configure(state='disabled' if busy else 'normal')
         self.delete_button.configure(state='disabled' if busy or self.project is None else 'normal')
@@ -1345,17 +1358,29 @@ class App(tk.Tk):
         try:
             p = self.collect()
             updates = apply_fast_character_preset(p['settings'], fast_resolution=fast_resolution)
-            for group, values in updates.items():
-                for key, value in values.items():
-                    if (group, key) in self.variables:
-                        self.variables[(group, key)].set(alpha_text(value) if key == 'network_alpha' else value)
-                    if (group, key) in self.texts:
-                        widget = self.texts[(group, key)]
-                        widget.delete('1.0', 'end')
-                        widget.insert('1.0', value)
+            self.set_preset_fields(updates)
             self.status.set(tr('キャラ高速プリセットを適用しました。6500 STEP・250 STEP保存です。モデルと画像フォルダ、学習エンジンは変更していません。'))
         except (ValueError, tk.TclError) as exc:
             messagebox.showerror(tr('キャラ高速 (12GB)'), str(exc), parent=self)
+
+    def apply_fizgig_preset(self, *, standard=False):
+        if self.busy or self.project is None or self.variables[('memory', 'backend')].get() != 'fizgig':
+            return
+        self.set_preset_fields(fizgig_backend.training_preset(standard=standard))
+        message = (tr('Fizgig Standardを適用しました。1024・Rank 32・顔ブーストON。再開指定は解除しました。')
+                   if standard else
+                   tr('Fizgig Fastを適用しました。512・Rank 16・顔ブーストOFF。再開指定は解除しました。'))
+        self.status.set(message)
+
+    def set_preset_fields(self, updates):
+        for group, values in updates.items():
+            for key, value in values.items():
+                if (group, key) in self.variables:
+                    self.variables[(group, key)].set(alpha_text(value) if key == 'network_alpha' else value)
+                if (group, key) in self.texts:
+                    widget = self.texts[(group, key)]
+                    widget.delete('1.0', 'end')
+                    widget.insert('1.0', value)
 
     def show_settings_guide(self):
         path = APP_DIR / 'docs' / 'STABLE_SETTINGS.md'

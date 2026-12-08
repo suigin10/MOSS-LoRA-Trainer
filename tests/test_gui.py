@@ -618,6 +618,45 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.field_boxes[('flow', 'fizgig_lownoise')].winfo_manager(), '')
         self.assertNotIn('Muon', optimizer.cget('values'))
 
+    def test_fizgig_preset_buttons_switch_resolution_rank_and_face_boost(self):
+        from moss_trainer.fizgig_backend import commands, problems
+
+        self.assertEqual(self.app.fizgig_presets.winfo_manager(), '')
+        project = self.app.store.create('Fizgig Standard', backend_name='fizgig')
+        project['settings']['training']['resume'] = 'old-state'
+        project['settings']['model']['vae'] = 'vae.safetensors'
+        self.app.load_project(project)
+        self.assertEqual(self.app.fizgig_presets.winfo_manager(), 'grid')
+        self.assertEqual(self.app.fizgig_fast_button.cget('text'), 'Fizgig Fast')
+        self.assertEqual(self.app.fizgig_standard_button.cget('text'), 'Fizgig Standard')
+        self.app.fizgig_standard_button.invoke()
+        updated = self.app.collect()
+        settings = updated['settings']
+        self.assertEqual(settings['dataset']['resolution'], 1024)
+        self.assertEqual((settings['training']['network_dim'], settings['training']['network_alpha']), (32, 32.0))
+        self.assertEqual(settings['training']['optimizer_type'], 'Muon')
+        self.assertEqual(settings['training']['resume'], '')
+        self.assertEqual(settings['model']['vae'], 'vae.safetensors')
+        self.assertEqual(updated['subsets'], project['subsets'])
+        self.assertEqual(settings['samples'], project['settings']['samples'])
+        env = {'source': self.temp.name, 'python': 'python'}
+        argv = commands(env, Path(self.temp.name), settings)[-1][1]
+        for arg in ('--face_weight=9', '--face_area=head', '--face_cycle=3:1', '--face_until=12:600'):
+            self.assertIn(arg, argv)
+
+        settings['dataset']['resolution'] = 512
+        self.assertTrue(problems(updated))
+        self.app.fizgig_fast_button.invoke()
+        updated = self.app.collect()
+        settings = updated['settings']
+        self.assertEqual(settings['dataset']['resolution'], 512)
+        self.assertEqual((settings['training']['network_dim'], settings['training']['network_alpha']), (16, 16.0))
+        self.assertFalse(settings['flow']['fizgig_face_boost'])
+        self.assertEqual(settings['samples'], project['settings']['samples'])
+        self.assertFalse(problems(updated))
+        argv = commands(env, Path(self.temp.name), settings)[-1][1]
+        self.assertFalse(any(arg.startswith('--face_') for arg in argv))
+
     def test_installer_launch_and_success_register_new_paths(self):
         original = dict(self.app.env)
         with patch.object(self.app.runner, 'start') as runner:

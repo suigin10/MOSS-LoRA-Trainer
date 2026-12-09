@@ -26,9 +26,9 @@ Standardでは「05 Flow 詳細」の顔ブーストを有効にします。検�
 
 ## 学習の開始設定
 
-| 項目 / Setting | Kohaku（新規初期値） | sd-scripts（公式ガイドの設定例） |
+| 項目 / Setting | Kohaku（新規初期値） | sd-scripts（新規初期値） |
 | --- | --- | --- |
-| 解像度 / Resolution | 768 | 1024 |
+| 解像度 / Resolution | 768 | 768 |
 | 学習方式 / Adapter type | LoRA | LoRA |
 | Rank / Alpha | 16 / 16 | 16 / 1 |
 | Optimizer | AdamW8bit | AdamW8bit |
@@ -39,7 +39,7 @@ Standardでは「05 Flow 詳細」の顔ブーストを有効にします。検�
 | 学習対象 / Training target | attn-mlp（Attention＋FFN） | 標準（または下記のFFN_down指定） |
 | 最大STEP / Total steps | 10000 | 10 epochs |
 | 保存間隔 / Save interval | 250 steps | 1 epoch |
-| サンプル生成 / Sample generation | 500 STEPごと、30生成ステップ | 初期OFF |
+| サンプル生成 / Sample generation | 初期OFF | 初期OFF |
 | Weight decay | 0.00005 | Optimizerの既定値 |
 | EMA | 0（無効） | 対象外 |
 | 学習除外 / Excluded modules | なし | 必要に応じて指定 |
@@ -52,7 +52,7 @@ Standardでは「05 Flow 詳細」の顔ブーストを有効にします。検�
 | キャプション上限（01モデル） | 4096 | 4096 |
 | 画像＋テキスト上限（04 VRAM） | 6144 | 対象外 |
 
-新規プロジェクトの作成画面で学習エンジンを選択すると、そのエンジンの初期値を適用します。既存プロジェクトのエンジン切り替えでは設定を上書きしません。sd-scriptsは同梱の公式ガイド`docs/moss_image_train_network.md`のコマンド例に準拠します。学習率は公式でも一例とされており、データセットに応じて調整してください。
+新規プロジェクトの作成画面で学習エンジンを選択すると、そのエンジンの初期値を適用します。既存プロジェクトのエンジン切り替えでは設定を上書きしません。sd-scriptsの新規基準解像度は12GB向けの768です。学習率は公式でも一例とされており、データセットに応じて調整してください。
 Choose the engine in the new-project dialog to apply its defaults. Switching an existing project preserves its settings.
 
 10000STEPを基準上限とし、250STEPごとの保存結果を比較して用途に合うチェックポイントを選んでください。保存済みプロジェクトや実行中の設定は変更しません。

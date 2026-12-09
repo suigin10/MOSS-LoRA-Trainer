@@ -1,3 +1,3 @@
 """Local MOSS-Image LoRA training GUI."""
 
-__version__ = '0.4.1'
+__version__ = '0.4.2-test'

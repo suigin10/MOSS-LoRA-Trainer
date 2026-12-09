@@ -107,4 +107,6 @@ def main():
 
 
 if __name__ == '__main__':
+    from moss_trial import install
+    install('sd')
     main()

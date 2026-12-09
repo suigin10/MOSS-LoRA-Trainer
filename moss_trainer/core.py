@@ -163,7 +163,7 @@ def defaults(backend_name='kohaku', *, legacy=False):
         settings['dataset'].update(resolution=768, batch_size=1, caption_dropout_rate=0.0)
         settings['training'].update(optimizer_type='AdamW8bit', max_train_steps=10000,
                                     save_every_n_steps=250, keep_latest_state_only=False)
-        settings['samples'].update(enabled=True, sample_every_n_steps=500, infer_steps=30)
+        settings['samples'].update(enabled=legacy, sample_every_n_steps=500, infer_steps=30)
         settings['flow'].update(timestep_sampling='shift', discrete_flow_shift=3.0)
         settings['memory'].update(kohaku_tune='table', kohaku_retune_steps=3,
                                   kohaku_base_precision='fp8_compute')
@@ -191,7 +191,7 @@ def defaults(backend_name='kohaku', *, legacy=False):
             # sd-scripts/docs/moss_image_train_network.md, section 4 example.
             settings['training'].update(max_train_steps=0, max_train_epochs=10,
                                         save_every_n_steps=0, save_every_n_epochs=1)
-            settings['dataset']['caption_dropout_rate'] = 0.0
+            settings['dataset'].update(resolution=768, caption_dropout_rate=0.0)
             settings['flow']['timestep_sampling'] = 'truncated_logit_normal'
     return settings
 
@@ -360,7 +360,7 @@ class ProjectStore:
         if isinstance(memory_group, dict) and memory_group.get('backend') in tuple(ENGINE_NAMES):
             name = memory_group['backend']
             if name == 'fizgig':
-                merged = defaults(name)
+                merged = defaults(name, legacy=True)
             else:
                 merged['memory']['backend'] = name
         for group, values in p['settings'].items():

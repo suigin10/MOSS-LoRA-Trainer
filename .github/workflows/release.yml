@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/v0.4.2-test']
     paths: ['moss_trainer/__init__.py']
   workflow_dispatch:
 
@@ -27,7 +27,7 @@ jobs:
 
   publish:
     needs: tests
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/v0.4.2-test'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -41,7 +41,7 @@ jobs:
           python - <<'PY'
           import os, re
           from moss_trainer import __version__
-          if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", __version__):
+          if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+(?:-test)?", __version__):
               raise SystemExit("Invalid release version")
           with open(os.environ["GITHUB_ENV"], "a") as out:
               out.write(f"TAG=v{__version__}\n")
@@ -59,6 +59,10 @@ jobs:
           archive="MOSS-LoRA-Trainer-with-Kohaku-$TAG.zip"
           git archive --format=zip --prefix="MOSS-LoRA-Trainer-with-Kohaku-$TAG/" --output="$archive" HEAD
           sha256sum "$archive" > "$archive.sha256"
+          release_flags=(--latest)
+          if [[ "$TAG" == *-test ]]; then
+            release_flags=(--prerelease --latest=false)
+          fi
           gh release create "$TAG" "$archive" "$archive.sha256" \
             --target "$GITHUB_SHA" --title "MOSS LoRA Trainer with Kohaku $TAG" \
-            --notes-file "$notes" --latest
+            --notes-file "$notes" "${release_flags[@]}"

@@ -1,5 +1,10 @@
 # 変更履歴
 
+## v0.4.2-test
+
+- CUDA SM89でKohakuのSiTU、sd-scriptsのConvRot重み展開、FizgigのConvRot回転を高速化。
+- 新規Kohakuで学習中のサンプル生成を初期OFFに変更。新規sd-scriptsの基準解像度を768へ変更。
+
 ## 0.4.1 — 2026-12-09
 
 - 「04 VRAM・速度」にFizgig FastとFizgig Standardを追加。Fastは512×512相当・Rank 16、Standardは1024×1024相当・Rank 32と顔ブーストを適用します。

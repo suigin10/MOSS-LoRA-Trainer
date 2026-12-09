@@ -40,6 +40,10 @@ MOSS-Image SFTでAttentionのみを学習する設定、Clean-end share、マス
 - **学習方式：** Kohakuとsd-scriptsはLoRA・LoKr・LoHa、FizgigはLoRA・LoKrに対応します。cosine・再スタート付きcosine・polynomialなどのSchedulerに対応します。
 - **LoRA出力：** KohakuはComfyUI形式・LyCORIS形式で保存。GUIの表示言語は日本語／英語を切り替えられます。
 
+## v0.4.2 test（プレリリース）
+
+Kohaku・sd-scripts・FizgigのGPU最適化と、新規プロジェクト向けの12GB初期設定を追加しました。[変更点と比較方法](docs/releases/v0.4.2-test.md)
+
 ## v0.4.1の更新内容（2026-12-09）
 
 - Fizgig FastとFizgig Standardのボタンを追加しました。Standardでは顔ブーストを有効にし、Fastに切り替えると解除します。[リリースノート](docs/releases/v0.4.1.md)

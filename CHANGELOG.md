@@ -1,5 +1,12 @@
 # 変更履歴
 
+## 0.4.2 — 2026-12-19
+
+- Fizgigの固定版をv9.9.3からv9.9.8へ更新。v9.9.8のMOSS-Image Fast / Standardに合わせて、新規Fizgigプロジェクトと両プリセットでAdaptive LR（下限1e-4〜上限2e-4）を初期値にしました。「03 学習」にFizgig用Adaptive LRのON/OFFと下限・上限を追加しています。導入済みのFizgig環境は版が異なるため、「かんたん導入」では新しい導入先を選んでください。
+- sd-scriptsに「Qwen: TEブロックのCPUストリーミング数」を追加。Qwen3.5-9Bの32層の一部をCPUから読み込み、テキスト出力キャッシュ時のVRAMを減らせます（0で無効、32で最小。sd-scripts最新版の機能を使うため、導入済み環境では再導入で反映されます）。
+- あわせて、sd-scripts最新版でCheckpointing省略（gradient_checkpointing_skip_blocks）がMOSS-Imageでも実際に効くようになりました。設定項目は従来どおりです。
+
+
 ## 0.4.1 — 2026-12-09
 
 - 「04 VRAM・速度」にFizgig FastとFizgig Standardを追加。Fastは512×512相当・Rank 16、Standardは1024×1024相当・Rank 32と顔ブーストを適用します。

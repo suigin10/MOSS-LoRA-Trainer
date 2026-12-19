@@ -2,7 +2,7 @@
 
 ## Fizgig MOSS-Image Fast
 
-| 項目 / Setting | Fizgig v9.9.3（新規初期値） |
+| 項目 / Setting | Fizgig v9.9.8（新規初期値） |
 | --- | --- |
 | 解像度 / Resolution | 512×512相当（約0.25 MP） |
 | Adapter / Rank / Alpha | LoRA / 16 / 16（LoKrも選択可） |
@@ -14,11 +14,11 @@
 | Precision / Block swap / Compile Blocks | Auto / Auto / Auto |
 | サンプル / Samples | 初期OFF |
 
-元のプリセットとMOSS-Imageのモデル構成は[Fizgig v9.9.3のガイド](https://github.com/shootthesound/Fizgig/blob/v9.9.3/docs/MOSS_IMAGE.md)を参照してください。
+元のプリセットとMOSS-Imageのモデル構成は[Fizgig v9.9.8のガイド](https://github.com/shootthesound/Fizgig/blob/v9.9.8/docs/MOSS_IMAGE.md)を参照してください。
 
 ### Fizgig MOSS-Image Standard
 
-Fizgigを選び、「04 VRAM・速度」で **Fizgig Standard** を押すと、1024×1024相当・Rank／Alpha 32・Muon・固定LR 1e-4・70エポック・EMA 0.98と、精度・ブロックスワップの自動設定を適用します。モデル、データセット、サンプル設定は引き継ぎ、再開の指定は解除します。設定を確認してから保存してください。
+Fizgigを選び、「04 VRAM・速度」で **Fizgig Standard** を押すと、1024×1024相当・Rank／Alpha 32・Muon・Adaptive LR（1e-4〜2e-4）・70エポック・EMA 0.98と、精度・ブロックスワップの自動設定を適用します。モデル、データセット、サンプル設定は引き継ぎ、再開の指定は解除します。設定を確認してから保存してください。
 
 「04 VRAM・速度」の **Fizgig Fast** を押すと、512×512相当・Rank／Alpha 16に切り替わり、顔ブーストを解除します。
 

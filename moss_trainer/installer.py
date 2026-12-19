@@ -22,8 +22,8 @@ TORCH_PROFILES = {
 # Match the upstream triton-windows PyTorch compatibility table, not latest.
 TRITON_VERSIONS = {'2.6': '3.2', '2.8': '3.4', '2.13': '3.7'}
 KOHAKU_COMMIT = '0c4737e3b8787a7df0f2d28a2972640a5f8522f6'
-FIZGIG_VERSION = 'v9.9.3'
-FIZGIG_COMMIT = '7aba74db746d0da88d039cc4f104ed8b3f762365'
+FIZGIG_VERSION = 'v9.9.8'
+FIZGIG_COMMIT = 'c593a67daca1619e95f21cc8b81e821c8c8e4d76'
 FIZGIG_PROFILE = 'cu134'
 SETUP_FOLDERS = {'sd-scripts': 'moss-env', 'kohaku': 'kohaku-env', 'fizgig': 'fizgig-env'}
 XFORMERS_VERSIONS = {'cu128': '0.0.32.post2', 'cu124': '0.0.29.post3'}

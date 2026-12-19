@@ -14,7 +14,7 @@ MOSS-Image専用の日本語・英語デスクトップGUIです。WindowsのPyt
 
 ## Fizgigで学習する
 
-「かんたん導入」でFizgig v9.9.3を導入します。CUDA 13.4対応のNVIDIAドライバが必要です。導入済みの環境は「実行環境」でFizgig用Pythonとソースを指定して使えます。
+「かんたん導入」でFizgig v9.9.8を導入します。CUDA 13.4対応のNVIDIAドライバが必要です。導入済みの環境は「実行環境」でFizgig用Pythonとソースを指定して使えます。
 
 新規プロジェクトの学習エンジンにFizgigを選ぶと[公式Fastに沿った初期値](STABLE_SETTINGS.md#fizgig-moss-image-fast)を適用します。「01 モデル」と「02 データセット」で入力を指定して学習を開始します。画像とテキストのキャッシュ作成、学習の経過はログに表示します。LoRA・LoKrとstateは実行フォルダの `output` に保存します。
 

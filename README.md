@@ -22,11 +22,11 @@ GUIはPython標準のtkinterで動作します。学習用パッケージとTrit
 
 ### Fizgigを導入する
 
-「かんたん導入」で `fizgig` を選び、「導入・確認・修復を開始」を押します。Fizgig v9.9.3とWindows NVIDIA向けの依存ライブラリを `fizgig-env` に導入します。学習にはCUDA 13.4対応のNVIDIAドライバが必要です。導入後、「新規 / コピー」で学習エンジンに `fizgig` を選んでプロジェクトを作成します。既存プロジェクトでは「04 VRAM・速度」の学習エンジンで切り替えられます。導入済みの専用環境はそのまま使えます。別の場所にある環境は「実行環境」でFizgig用Pythonとソースを指定します。
+「かんたん導入」で `fizgig` を選び、「導入・確認・修復を開始」を押します。Fizgig v9.9.8とWindows NVIDIA向けの依存ライブラリを `fizgig-env` に導入します。学習にはCUDA 13.4対応のNVIDIAドライバが必要です。導入後、「新規 / コピー」で学習エンジンに `fizgig` を選んでプロジェクトを作成します。既存プロジェクトでは「04 VRAM・速度」の学習エンジンで切り替えられます。導入済みの専用環境はそのまま使えます。別の場所にある環境は「実行環境」でFizgig用Pythonとソースを指定します。
 
 「01 モデル」でDiT・Qwen3.5-9B・VAEを設定し、「02 データセット」で画像フォルダを追加します。学習方式はLoRA・LoKr、学習期間と保存間隔はエポック単位です。「▶ 学習を開始」でLatentキャッシュ、テキストキャッシュ、学習の順に実行します。「ログ」で進捗を確認でき、LoRAとstateは実行フォルダ内の `output` に保存されます。再開するときは「03 学習」の再開stateにFizgigのstateフォルダを指定します。
 
-新規Fizgigプロジェクトの学習初期値は、Fizgig v9.9.3のMOSS-Image Fastに合わせています。512×512相当（約0.25 MP）、Rank／Alpha 16、Muon、固定学習率1e-4、70エポック、毎エポック保存、EMA 0.98です。精度とブロックスワップは自動で、サンプル生成は初期状態ではOFFです。保存済みのプロジェクトは保存時の学習設定を読み込みます。
+新規Fizgigプロジェクトの学習初期値は、Fizgig v9.9.8のMOSS-Image Fastに合わせています。512×512相当（約0.25 MP）、Rank／Alpha 16、Muon、Adaptive LR（1e-4〜2e-4）、70エポック、毎エポック保存、EMA 0.98です。精度とブロックスワップは自動で、サンプル生成は初期状態ではOFFです。保存済みのプロジェクトは保存時の学習設定を読み込みます。
 
 Fizgigを選ぶと「04 VRAM・速度」の **Fizgig Fast**（0.25 MP・Rank 16）と **Fizgig Standard**（1 MP・Rank 32・顔ブーストON）で設定を切り替えられます。顔ブーストは「05 Flow 詳細」で個別に切り替えられます。
 
@@ -39,6 +39,11 @@ MOSS-Image SFTでAttentionのみを学習する設定、Clean-end share、マス
 - **学習と追加学習：** キャッシュ準備、stateからの再開、ログ・進捗・VRAM表示、サンプル生成に対応します。
 - **学習方式：** Kohakuとsd-scriptsはLoRA・LoKr・LoHa、FizgigはLoRA・LoKrに対応します。cosine・再スタート付きcosine・polynomialなどのSchedulerに対応します。
 - **LoRA出力：** KohakuはComfyUI形式・LyCORIS形式で保存。GUIの表示言語は日本語／英語を切り替えられます。
+
+## v0.4.2の更新内容（2026-12-19）
+
+- Fizgigの固定版をv9.9.8へ更新し、新規FizgigプロジェクトとFast / Standardプリセットの初期値をAdaptive LR（1e-4〜2e-4）に合わせました。「03 学習」でON/OFFと下限・上限を変更できます。
+- sd-scriptsにTEブロックのCPUストリーミング（0〜32）を追加し、テキスト出力キャッシュ時のVRAMを減らせるようにしました。再導入で反映されます。[リリースノート](docs/releases/v0.4.2.md)
 
 ## v0.4.1の更新内容（2026-12-09）
 

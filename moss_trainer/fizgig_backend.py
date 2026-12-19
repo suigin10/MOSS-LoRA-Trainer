@@ -1,4 +1,4 @@
-"""Map the Trainer project to Fizgig's MOSS-Image v9.9.3 CLI."""
+"""Map the Trainer project to Fizgig's MOSS-Image v9.9.8 CLI."""
 import json
 from pathlib import Path
 import re
@@ -13,7 +13,8 @@ VISIBLE = {
     'training': ('output_name network_algo lokr_factor network_dim network_alpha learning_rate optimizer_type '
                  'weight_decay lr_scheduler lr_scheduler_num_cycles lr_scheduler_power lr_warmup_steps '
                  'max_train_epochs gradient_accumulation_steps max_grad_norm save_every_n_epochs save_state '
-                 'keep_latest_state_only save_state_on_train_end seed resume fizgig_ema'),
+                 'keep_latest_state_only save_state_on_train_end seed resume fizgig_ema '
+                 'fizgig_adaptive_lr fizgig_adaptive_lr_min fizgig_adaptive_lr_max'),
     'memory': 'backend blocks_to_swap fizgig_precision fizgig_compile fizgig_checkpointing',
     'flow': 'fizgig_lownoise fizgig_sft fizgig_face_boost fizgig_masked fizgig_background',
     'samples': ('enabled sample_every_n_epochs sample_at_first width height infer_steps cfg sample_seed '
@@ -33,6 +34,7 @@ def training_preset(*, standard=False):
                      'weight_decay', 'lr_scheduler',
                      'lr_warmup_steps', 'max_train_steps', 'max_train_epochs', 'save_every_n_steps',
                      'save_every_n_epochs', 'gradient_accumulation_steps', 'max_grad_norm', 'seed', 'fizgig_ema',
+                     'fizgig_adaptive_lr', 'fizgig_adaptive_lr_min', 'fizgig_adaptive_lr_max',
                      'resume', 'network_weights'),
         'memory': ('fizgig_precision', 'blocks_to_swap', 'fizgig_compile', 'fizgig_checkpointing'),
         'flow': ('fizgig_lownoise', 'fizgig_sft', 'fizgig_face_boost'),
@@ -72,6 +74,9 @@ def problems(project, files=False):
     require(not t['network_weights'], 'Fizgig: 初期LoRA重みを解除してください。再開にはFizgigのstateを指定します。')
     require(t['max_train_epochs'] > 0, 'Fizgig: 学習エポック数を1以上にしてください。')
     require(0 <= t['fizgig_ema'] < 1, 'EMA decayは0以上1未満にしてください。')
+    if t['fizgig_adaptive_lr']:
+        require(0 < t['fizgig_adaptive_lr_min'] <= t['fizgig_adaptive_lr_max'],
+                'Fizgig: Adaptive LRは 0 < 下限 ≦ 上限 にしてください。')
     require(-1 <= m['blocks_to_swap'] <= 40, 'Fizgig: Block swapは-1（自動）または0〜40を指定してください。')
     share = f['fizgig_lownoise'].strip()
     if share:
@@ -175,7 +180,7 @@ def commands(env, run_dir, settings):
     if f['fizgig_sft']:
         train += ['--family_option', 'lora_sft=1']
     if f['fizgig_face_boost']:
-        # Match Fizgig v9.9.3's Standard launch settings.
+        # Match Fizgig v9.9.8's Standard launch settings.
         options.update(face_weight=9, face_area='head', face_cycle='3:1', face_until='12:600')
     if f['fizgig_masked']:
         train += ['--masked_training']
@@ -183,6 +188,10 @@ def commands(env, run_dir, settings):
     for key in ('save_state', 'save_state_on_train_end'):
         if t[key]:
             train.append('--' + key)
+    if t['fizgig_adaptive_lr']:
+        train.append('--adaptive_lr')
+        options['adaptive_lr_min'] = t['fizgig_adaptive_lr_min']
+        options['adaptive_lr_max'] = t['fizgig_adaptive_lr_max']
     if sample['enabled']:
         options.update(sample_prompts=folder / 'sample_prompts.txt', sample_width=sample['width'],
                        sample_height=sample['height'], sample_steps=sample['infer_steps'],

@@ -56,6 +56,9 @@ FIELDS = {
         'optimizer_type': ('Optimizer', 'AdamW', ['AdamW', 'AdamW8bit', 'CAME', 'Adafactor'], 'Fizgigの公式FastはMuonを使用します。Kohakuの初期値はAdamW8bitです。'),
         'weight_decay': ('Weight decay', '0.00005', None, '空欄は各Optimizerの既定値。'),
         'fizgig_ema': ('Fizgig: EMA decay', 0.98, None, '0で無効。'),
+        'fizgig_adaptive_lr': ('Fizgig: Adaptive LR', False, None, 'Fizgig用。学習率を下限〜上限の範囲で自動調整します。v9.9.8のFast / StandardはONが前提です'),
+        'fizgig_adaptive_lr_min': ('Fizgig: Adaptive LR 下限', 0.0001, None, 'Adaptive LR有効時。学習率は下限と上限の中間付近から始まり、下限へ向かいます'),
+        'fizgig_adaptive_lr_max': ('Fizgig: Adaptive LR 上限', 0.0002, None, 'Adaptive LR有効時。下限以上の値を指定します'),
         'kohaku_ema': ('Kohaku: EMA decay', 0.0, None, '0で無効。0より大きく1未満で有効（例: 0.99）。sd-scriptsでは適用されません'),
         'lr_scheduler': ('LR scheduler', 'cosine', ['constant', 'constant_with_warmup', 'cosine', 'cosine_with_restarts', 'linear', 'polynomial'], '新規時はKohakuがcosine、sd-scriptsがconstant。stateからの再開では保存時の設定を使います。'),
         'lr_scheduler_num_cycles': ('Restart周期数', 2, None, 'cosine_with_restarts専用。2は2周期（途中の再スタート1回）。warmupは学習開始時のみ'),
@@ -92,6 +95,7 @@ FIELDS = {
         'kohaku_max_tokens': ('Kohaku: 画像＋テキストのトークン上限', 6144, None, '12GB向け初期値6144。合計が超過するとテキストを切り詰めます。01モデルの上限はテキスト単体に適用'),
         'convrot_int8': ('DiT: ConvRot INT8', True, None, 'VRAM 12GB 向けの開始設定。量子化済みチェックポイントも自動検出されます'),
         'convrot_int8_text_encoder': ('Qwen: ConvRot INT8', True, None, 'VRAM 12GB 向けの開始設定。キャッシュ時の VRAM を削減'),
+        'text_encoder_blocks_to_swap': ('Qwen: TEブロックのCPUストリーミング数', 0, None, 'sd-scripts用。0で無効。Qwen3.5-9Bの32層のうち指定数をCPUから読み込み、TEキャッシュ時のVRAMを削減します（32で最小）。転送分だけキャッシュは遅くなります'),
         'convrot_int8_bwd': ('INT8 backward', 'bf16', ['bf16', 'int8'], 'bf16 が高精度。int8 は Triton / CUDA が必要'),
         'blocks_to_swap': ('CPU にスワップするブロック数', 16, None, '0〜40。12GB向け推奨は16。余裕が足りない場合は20以上へ。画像・生成条件でも必要量は変わります'),
         'gradient_checkpointing': ('Gradient checkpointing', True, None, 'メモリ削減のため通常 ON'),
@@ -168,10 +172,11 @@ def defaults(backend_name='kohaku', *, legacy=False):
         settings['memory'].update(kohaku_tune='table', kohaku_retune_steps=3,
                                   kohaku_base_precision='fp8_compute')
     if backend_name == 'fizgig':
-        # MOSS-Image Fast in the pinned Fizgig v9.9.3 family preset.
+        # MOSS-Image Fast in the pinned Fizgig v9.9.8 family preset.
         settings['dataset'].update(resolution=512, batch_size=1)
         settings['memory'].update(backend='fizgig', blocks_to_swap=-1)
         settings['training'].update(network_dim=16, network_alpha=16.0, learning_rate=1e-4,
+                                    fizgig_adaptive_lr=True,
                                     optimizer_type='Muon', lr_scheduler='constant',
                                     max_train_steps=0, max_train_epochs=70,
                                     save_every_n_steps=0, save_every_n_epochs=1, lokr_factor=8,
@@ -199,6 +204,7 @@ def defaults(backend_name='kohaku', *, legacy=False):
 def apply_preset(settings, preset):
     m = settings['memory']
     m.update(convrot_int8=preset != '24GB+', convrot_int8_text_encoder=preset != '24GB+',
+             text_encoder_blocks_to_swap=0,
              blocks_to_swap=16 if preset == '12GB' else 0,
              cpu_offload_checkpointing=False, unsloth_offload_checkpointing=False,
              gradient_checkpointing=True, gradient_checkpointing_skip_blocks=0,
@@ -248,6 +254,7 @@ def apply_fast_character_preset(settings, *, fast_resolution=False):
                    'kohaku_base_precision': 'fp8_compute',
                    'kohaku_log_every': 10, 'kohaku_metrics_every': 10,
                    'convrot_int8': True, 'convrot_int8_text_encoder': True,
+                   'text_encoder_blocks_to_swap': 0,
                    'blocks_to_swap': 0, 'gradient_checkpointing': True,
                    'gradient_checkpointing_skip_blocks': 0,
                    'cache_latents': True, 'cache_latents_to_disk': True,
@@ -272,8 +279,8 @@ def apply_character_lokr_preset(settings):
                      'weight_decay': '0.00005', 'kohaku_ema': 0.99,
                      'gradient_accumulation_steps': 2, 'resume': '', 'network_weights': ''},
         'dataset': {'resolution': 512, 'batch_size': 2},
-        'memory': {'convrot_int8': True, 'convrot_int8_text_encoder': True, 'blocks_to_swap': 0,
-                   'gradient_checkpointing_skip_blocks': 0},
+        'memory': {'convrot_int8': True, 'convrot_int8_text_encoder': True, 'text_encoder_blocks_to_swap': 0,
+                   'blocks_to_swap': 0, 'gradient_checkpointing_skip_blocks': 0},
         'flow': {'timestep_sampling': 'shift', 'discrete_flow_shift': 3.0, 'sigmoid_scale': 1.0},
     }
     for group, values in updates.items():
@@ -474,6 +481,7 @@ def validate(project, env=None, files=False):
     if is_sd_scripts:
         require(0 <= m['blocks_to_swap'] <= 40, tr('Block swap は 0〜40 にしてください'))
         require(0 <= m['gradient_checkpointing_skip_blocks'] <= 42, tr('Gradient checkpointing skip は 0〜42 にしてください'))
+        require(0 <= m['text_encoder_blocks_to_swap'] <= 32, tr('TE block swap は 0〜32 にしてください'))
         modes = sum([m['blocks_to_swap'] > 0, m['cpu_offload_checkpointing'], m['unsloth_offload_checkpointing']])
         require(modes <= 1, tr('Block swap / CPU offload / Unsloth はいずれか 1 つだけ選んでください'))
     if not is_fizgig:
